@@ -29,6 +29,11 @@ import {
   autenticacionOpcional,
   autenticacionRequerida,
 } from "../../middleware/auth.js";
+import {
+  crearReporte,
+  eliminarReporte,
+  reportePerdidaAbierto,
+} from "../reports/service.js";
 
 // Endpoints de perfiles de mascotas, búsqueda pública y gestión de responsables.
 const router = Router();
@@ -68,12 +73,25 @@ const CAMPOS_PERFIL = [
 ];
 const ESTADOS = new Set([
   "registrada",
-  "perdida",
   "en_adopcion",
   "en_refugio",
   "en_transito",
-  "encontrada",
   "adoptada",
+]);
+const ESTADOS_INICIALES = new Set([
+  "registrada",
+  "en_adopcion",
+  "en_refugio",
+  "en_transito",
+]);
+const CAMPOS_REPORTE_PERDIDA = new Set([
+  "fecha",
+  "localidad",
+  "provincia",
+  "pais",
+  "descripcion",
+  "latitud",
+  "longitud",
 ]);
 const ALIAS = {
   nombremascota: "nombre",
@@ -104,6 +122,19 @@ function normalizar(valor) {
     .replace(/[\u0300-\u036f]/g, "")
     .trim()
     .toLowerCase();
+}
+
+/** Convierte coordenadas opcionales sin aceptar valores vacíos como cero. */
+function leerCoordenada(cuerpo, campo) {
+  const valor = cuerpo[campo];
+  if (valor === undefined) return null;
+  if (
+    (typeof valor !== "number" && typeof valor !== "string") ||
+    (typeof valor === "string" && !valor.trim())
+  ) {
+    return Number.NaN;
+  }
+  return Number(valor);
 }
 
 /** Comprueba que el cuerpo recibido sea un objeto JSON editable. */
@@ -208,6 +239,9 @@ function proyeccionPublica(mascota) {
       .filter((campo) => mascota[campo] !== undefined)
       .map((campo) => [campo, structuredClone(mascota[campo])]),
   );
+  if (["perdida", "encontrada"].includes(salida.estado)) {
+    salida.estado = "registrada";
+  }
   if (mascota.ubicacion) {
     salida.ubicacion = Object.fromEntries(
       ["localidad", "provincia", "pais"]
@@ -222,13 +256,19 @@ function proyeccionPublica(mascota) {
         .map((campo) => [campo, mascota.salud[campo]]),
     );
   }
-  if (mascota.reportePerdida) {
-    const reporte = mascota.reportePerdida;
+  const reporteActivo = reportePerdidaAbierto(mascota.id);
+  const reporteLegado = reporteActivo ? null : mascota.reportePerdida;
+  if (reporteActivo || reporteLegado) {
+    const reporte = reporteActivo ?? reporteLegado;
     salida.reportePerdida = Object.fromEntries(
       ["fecha", "localidad", "provincia", "pais", "descripcion"]
         .filter((campo) => typeof reporte[campo] === "string")
         .map((campo) => [campo, reporte[campo]]),
     );
+    if (reporteActivo) {
+      salida.reportePerdida.reporteId = reporteActivo.id;
+      salida.reportePerdida.fecha = reporteActivo.fechaHecho;
+    }
   }
   salida.responsable = usuarioPublico(responsablePrincipal(mascota.id));
   salida.responsablesPublicos = responsablesPublicos(mascota.id);
@@ -249,6 +289,7 @@ function valorCampo(mascota, campo) {
       return mascota.colores ?? (mascota.color ? [mascota.color] : []);
     case "localidad":
       return (
+        reportePerdidaAbierto(mascota.id)?.localidad ??
         (mascota.estado === "perdida"
           ? mascota.reportePerdida?.localidad
           : null) ??
@@ -257,6 +298,7 @@ function valorCampo(mascota, campo) {
       );
     case "provincia":
       return (
+        reportePerdidaAbierto(mascota.id)?.provincia ??
         (mascota.estado === "perdida"
           ? mascota.reportePerdida?.provincia
           : null) ??
@@ -265,6 +307,7 @@ function valorCampo(mascota, campo) {
       );
     case "pais":
       return (
+        reportePerdidaAbierto(mascota.id)?.pais ??
         (mascota.estado === "perdida" ? mascota.reportePerdida?.pais : null) ??
         mascota.ubicacion?.pais ??
         ""
@@ -284,6 +327,12 @@ function valorCampo(mascota, campo) {
 /** Indica si un perfil coincide con un filtro de búsqueda. */
 function coincide(mascota, campo, filtro) {
   const valor = valorCampo(mascota, campo);
+  if (campo === "estado" && normalizar(filtro) === "perdida") {
+    return Boolean(
+      reportePerdidaAbierto(mascota.id) ||
+        (mascota.estado === "perdida" && mascota.reportePerdida),
+    );
+  }
   if (campo === "busqueda")
     return valor.some((elemento) =>
       normalizar(elemento).includes(normalizar(filtro)),
@@ -396,22 +445,37 @@ router.post("/", autenticacionRequerida, async (req, res) => {
       .status(400)
       .json({ mensaje: "Envía los datos como un objeto JSON." });
   for (const campo of Object.keys(req.body)) {
-    if (![...CAMPOS_PERFIL, "publicar"].includes(campo))
+    if (![...CAMPOS_PERFIL, "publicar", "estado"].includes(campo))
       return res
         .status(400)
         .json({ mensaje: `Campo no reconocido: ${campo}.` });
   }
+  const estado = req.body.estado ?? "registrada";
+  if (!ESTADOS_INICIALES.has(estado)) {
+    return res.status(400).json({
+      mensaje:
+        "Al registrar usa registrada, en_adopcion, en_refugio o en_transito. Adoptada es un resultado posterior.",
+    });
+  }
   const perfil = tomarCampos(req.body);
   const error = validarCampos(perfil);
   if (error) return res.status(400).json({ mensaje: error });
+  const estadoVisible = ["en_adopcion", "en_refugio", "en_transito"].includes(
+    estado,
+  );
+  if (estadoVisible && perfil.publicar === false) {
+    return res.status(400).json({
+      mensaje: `El estado ${estado} requiere que el perfil sea público.`,
+    });
+  }
   const mascota = {
     id: randomUUID(),
     ...perfil,
     nombre: perfil.nombre.trim(),
     especie: perfil.especie.trim(),
     ...(perfil.edad !== undefined ? { edad: Number(perfil.edad) } : {}),
-    publicar: perfil.publicar === true,
-    estado: "registrada",
+    publicar: estadoVisible || perfil.publicar === true,
+    estado,
     creadoEn: new Date().toISOString(),
     actualizadoEn: new Date().toISOString(),
   };
@@ -517,20 +581,50 @@ router.post(
     if (!mascota)
       return res.status(404).json({ mensaje: "Mascota no encontrada." });
     if (!responsableAutorizado(req, res, mascota)) return;
+    if (mascota.estado === "adoptada") {
+      return res.status(409).json({
+        mensaje:
+          "El perfil está marcado como adoptado. Reábrelo como registrada antes de publicar un aviso de pérdida.",
+      });
+    }
     const cuerpo = req.body;
     if (
       !encontrarPerfil(cuerpo) ||
       typeof cuerpo.localidad !== "string" ||
-      !cuerpo.localidad.trim()
+      !cuerpo.localidad.trim() ||
+      cuerpo.localidad.trim().length > 120
     ) {
       return res
         .status(400)
-        .json({ mensaje: "El reporte requiere una localidad aproximada." });
+        .json({ mensaje: "El reporte requiere una localidad aproximada de hasta 120 caracteres." });
     }
-    const latitud =
-      cuerpo.latitud === undefined ? null : Number(cuerpo.latitud);
-    const longitud =
-      cuerpo.longitud === undefined ? null : Number(cuerpo.longitud);
+    for (const campo of Object.keys(cuerpo)) {
+      if (!CAMPOS_REPORTE_PERDIDA.has(campo)) {
+        return res.status(400).json({ mensaje: `Campo no reconocido: ${campo}.` });
+      }
+    }
+    for (const campo of ["provincia", "pais"]) {
+      if (
+        cuerpo[campo] !== undefined &&
+        (typeof cuerpo[campo] !== "string" || cuerpo[campo].trim().length > 120)
+      ) {
+        return res.status(400).json({ mensaje: `${campo} debe ser texto de hasta 120 caracteres.` });
+      }
+    }
+    const descripcion =
+      typeof cuerpo.descripcion === "string" ? cuerpo.descripcion.trim() : "";
+    if (descripcion.length < 10 || descripcion.length > 1500) {
+      return res
+        .status(400)
+        .json({ mensaje: "La descripción debe tener entre 10 y 1500 caracteres." });
+    }
+    if (reportePerdidaAbierto(mascota.id)) {
+      return res
+        .status(409)
+        .json({ mensaje: "Esta mascota ya tiene un aviso de pérdida abierto." });
+    }
+    const latitud = leerCoordenada(cuerpo, "latitud");
+    const longitud = leerCoordenada(cuerpo, "longitud");
     if (
       (latitud === null) !== (longitud === null) ||
       (latitud !== null &&
@@ -547,21 +641,60 @@ router.post(
           mensaje: "Las coordenadas deben incluir latitud y longitud válidas.",
         });
     }
-    mascota.estado = "perdida";
-    mascota.publicar = true;
-    mascota.reportePerdida = {
-      fecha:
-        typeof cuerpo.fecha === "string"
-          ? cuerpo.fecha
-          : new Date().toISOString(),
+    let fechaHecho = ahora();
+    if (cuerpo.fecha !== undefined) {
+      if (typeof cuerpo.fecha !== "string" || !Number.isFinite(Date.parse(cuerpo.fecha))) {
+        return res.status(400).json({ mensaje: "fecha debe ser una fecha válida." });
+      }
+      fechaHecho = new Date(cuerpo.fecha).toISOString();
+    }
+    const publicarAntes = mascota.publicar === true;
+    const reporte = crearReporte({
+      tipo: "perdida",
+      mascotaId: mascota.id,
+      reportanteId: req.usuario.id,
+      especie: mascota.especie,
+      descripcion,
       localidad: cuerpo.localidad.trim(),
       provincia: String(cuerpo.provincia ?? "").trim(),
       pais: String(cuerpo.pais ?? "").trim(),
-      descripcion: String(cuerpo.descripcion ?? "").trim(),
+      referenciaUbicacion: "",
+      latitud,
+      longitud,
+      publicarAntes,
+      fechaHecho,
+    });
+    const anterior = {
+      estado: mascota.estado,
+      publicar: mascota.publicar,
+      reportePerdida: mascota.reportePerdida
+        ? structuredClone(mascota.reportePerdida)
+        : undefined,
+      actualizadoEn: mascota.actualizadoEn,
+    };
+    mascota.publicar = true;
+    mascota.reportePerdida = {
+      reporteId: reporte.id,
+      publicarAntes,
+      fecha: fechaHecho,
+      localidad: cuerpo.localidad.trim(),
+      provincia: String(cuerpo.provincia ?? "").trim(),
+      pais: String(cuerpo.pais ?? "").trim(),
+      descripcion,
       ...(latitud !== null ? { ubicacionExacta: { latitud, longitud } } : {}),
     };
-    mascota.actualizadoEn = new Date().toISOString();
-    await guardarDocumento(mascota);
+    mascota.actualizadoEn = ahora();
+    try {
+      await guardarDocumento(mascota);
+    } catch (error) {
+      mascota.estado = anterior.estado;
+      mascota.publicar = anterior.publicar;
+      mascota.actualizadoEn = anterior.actualizadoEn;
+      if (anterior.reportePerdida) mascota.reportePerdida = anterior.reportePerdida;
+      else delete mascota.reportePerdida;
+      eliminarReporte(reporte.id);
+      throw error;
+    }
     res.json(aPropietario(mascota));
   },
 );
@@ -701,28 +834,58 @@ router.patch("/:id/estado", autenticacionRequerida, async (req, res) => {
   if (!mascota)
     return res.status(404).json({ mensaje: "Mascota no encontrada." });
   if (!responsableAutorizado(req, res, mascota)) return;
+  if (
+    !encontrarPerfil(req.body) ||
+    Object.keys(req.body).some((campo) => campo !== "estado")
+  ) {
+    return res
+      .status(400)
+      .json({ mensaje: "Envía únicamente el estado nuevo de la mascota." });
+  }
   const { estado } = req.body ?? {};
-  if (!ESTADOS.has(estado) || estado === "perdida") {
+  if (!ESTADOS.has(estado)) {
     return res
       .status(400)
       .json({
         mensaje:
-          "Estado no válido. Para marcarla como perdida, crea un reporte de pérdida.",
+          "Estado no válido. Usa registrada, en_adopcion, en_refugio, en_transito o adoptada. Para una pérdida, crea un aviso.",
       });
   }
+  if (estado === "adoptada" && reportePerdidaAbierto(mascota.id)) {
+    return res.status(409).json({
+      mensaje:
+        "Primero resuelve o cancela el aviso de pérdida; no se puede marcar como adoptada mientras siga abierta.",
+    });
+  }
+  const anterior = {
+    estado: mascota.estado,
+    publicar: mascota.publicar,
+    reportePerdida: mascota.reportePerdida
+      ? structuredClone(mascota.reportePerdida)
+      : undefined,
+    actualizadoEn: mascota.actualizadoEn,
+  };
   mascota.estado = estado;
-  if (
-    ["en_adopcion", "en_refugio", "en_transito", "encontrada"].includes(estado)
-  )
+  if (["en_adopcion", "en_refugio", "en_transito"].includes(estado))
     mascota.publicar = true;
-  if (estado === "encontrada" && mascota.reportePerdida)
-    delete mascota.reportePerdida.ubicacionExacta;
   if (estado === "adoptada") {
     mascota.publicar = false;
+    delete mascota.reportePerdida;
+  }
+  mascota.actualizadoEn = ahora();
+  try {
+    await guardarDocumento(mascota);
+  } catch (error) {
+    mascota.estado = anterior.estado;
+    mascota.publicar = anterior.publicar;
+    mascota.actualizadoEn = anterior.actualizadoEn;
+    if (anterior.reportePerdida) mascota.reportePerdida = anterior.reportePerdida;
+    else delete mascota.reportePerdida;
+    throw error;
+  }
+  if (estado === "adoptada") {
     retirarPermisosDeContacto(mascota.id);
   }
-  mascota.actualizadoEn = new Date().toISOString();
-  await guardarDocumento(mascota);
   res.json(aPropietario(mascota));
 });
 
@@ -745,6 +908,12 @@ router.put("/:id", autenticacionRequerida, async (req, res) => {
   const cambios = tomarCampos(req.body);
   const error = validarCampos(cambios, true);
   if (error) return res.status(400).json({ mensaje: error });
+  if (cambios.publicar === false && reportePerdidaAbierto(mascota.id)) {
+    return res.status(409).json({
+      mensaje:
+        "Primero resuelve o cancela el aviso de pérdida; el perfil debe seguir visible mientras el aviso esté abierto.",
+    });
+  }
   Object.assign(mascota, cambios);
   if (cambios.nombre) mascota.nombre = cambios.nombre.trim();
   if (cambios.especie) mascota.especie = cambios.especie.trim();
@@ -767,6 +936,15 @@ router.delete("/:id", autenticacionRequerida, async (req, res) => {
   db.prepare("DELETE FROM solicitudes_contacto WHERE mascota_id = ?").run(
     mascota.id,
   );
+  const fecha = ahora();
+  db.prepare(
+    `UPDATE reportes_animales
+     SET mascota_id = NULL,
+         estado = CASE WHEN tipo = 'perdida' AND estado = 'abierto' THEN 'cancelado' ELSE estado END,
+         actualizado_en = CASE WHEN tipo = 'perdida' AND estado = 'abierto' THEN ? ELSE actualizado_en END,
+         resuelto_en = CASE WHEN tipo = 'perdida' AND estado = 'abierto' THEN NULL ELSE resuelto_en END
+     WHERE mascota_id = ?`,
+  ).run(fecha, mascota.id);
   await eliminarFotosMascota(mascota);
   await eliminarDocumento(mascota.id);
   res.json({ mensaje: "Mascota eliminada." });

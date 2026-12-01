@@ -1,0 +1,284 @@
+/* ==========================================================================
+   Huellas - ajustes de componentes
+   --------------------------------------------------------------------------
+   Se carga despues de styles.css y layout.css. No reemplaza la identidad del
+   sitio: compacta la portada, completa piezas nuevas de las fichas (perfil sin
+   foto, menu de gestion) y sube el texto mas chico a un tamano legible.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Portada compacta
+   -------------------------------------------------------------------------- */
+.hero,
+.dashboard-hero {
+  grid-template-columns: 1fr;
+  min-height: 0;
+}
+
+.hero-image-slot,
+.dashboard-image-slot {
+  display: none;
+}
+
+.hero-copy {
+  padding: 30px 32px 32px;
+}
+
+.hero h1 {
+  max-width: 560px;
+  font-size: clamp(30px, 3.6vw, 44px);
+  letter-spacing: -1.6px;
+}
+
+.hero-copy > p {
+  max-width: 520px;
+  font-size: 14px;
+}
+
+.dashboard-hero-copy {
+  width: 100%;
+  padding: 24px 28px;
+}
+
+.dashboard-hero h1 {
+  margin: 0 0 8px;
+  font-size: clamp(26px, 2.4vw, 32px);
+}
+
+.dashboard-hero p {
+  max-width: 540px;
+  font-size: 14px;
+}
+
+.dashboard-mobile-prompt {
+  display: none;
+}
+
+/* Accesos y notas: el texto más chico, sin letra de 8 px */
+.quick-tile strong {
+  font-size: 12px;
+}
+
+.quick-tile small {
+  font-size: 11px;
+}
+
+.section-row p,
+.preview-note {
+  font-size: 11.5px;
+}
+
+.text-link {
+  font-size: 12px;
+}
+
+@media (max-width: 620px) {
+  .hero-copy {
+    padding: 22px 20px 24px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   2. Ficha de mascota sin foto
+   -------------------------------------------------------------------------- */
+.pet-photo-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 14px;
+  text-align: center;
+  color: #47624f;
+}
+
+.pet-photo-paw .icon-paw {
+  width: 34px;
+  height: 34px;
+  background-color: rgb(47 89 65 / 22%);
+}
+
+.pet-photo-initial {
+  font-family: var(--font-heading);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: #2f5941;
+}
+
+.pet-photo-species {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5a6d5f;
+}
+
+.pet-photo-species .icon {
+  width: 13px;
+  height: 13px;
+}
+
+/* --------------------------------------------------------------------------
+   3. Boton "Ver ficha" de las tarjetas compactas
+   -------------------------------------------------------------------------- */
+.compact-pet-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  margin-top: 8px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--green-dark);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.compact-pet-open .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.compact-pet-open:hover {
+  border-color: #cdd9cb;
+  background: #f3f6ee;
+}
+
+.compact-pet-open:focus-visible {
+  outline: 3px solid #b9d3bd;
+  outline-offset: 2px;
+}
+
+/* --------------------------------------------------------------------------
+   4. Texto de la ficha a un tamano legible
+   -------------------------------------------------------------------------- */
+.pet-status {
+  font-size: 11px;
+}
+
+.pet-title-sub {
+  margin: 3px 0 0;
+  color: #6f7c74;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.pet-meta {
+  gap: 7px 10px;
+  font-size: 11px;
+}
+
+.pet-description {
+  font-size: 11.5px;
+}
+
+/* --------------------------------------------------------------------------
+   5. Menu "Gestionar" de las mascotas propias
+   -------------------------------------------------------------------------- */
+.pet-manage {
+  width: 100%;
+}
+
+.pet-manage-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--green-dark);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  list-style: none;
+}
+
+.pet-manage-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.pet-manage-toggle .icon {
+  width: 15px;
+  height: 15px;
+  transition: transform 0.18s ease;
+}
+
+.pet-manage[open] .pet-manage-toggle .icon {
+  transform: rotate(180deg);
+}
+
+.pet-manage-toggle:hover {
+  border-color: #cdd9cb;
+  background: #f3f6ee;
+}
+
+.pet-manage-toggle:focus-visible {
+  outline: 3px solid #b9d3bd;
+  outline-offset: 2px;
+}
+
+.pet-manage-menu {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+}
+
+.pet-manage-menu .button {
+  width: 100%;
+  justify-content: center;
+  min-height: 36px;
+}
+
+/* --------------------------------------------------------------------------
+   6. Ajustes de pantalla chica
+   -------------------------------------------------------------------------- */
+@media (max-width: 820px) {
+  .app-shell.has-session .dashboard-hero-copy {
+    padding: 0;
+  }
+
+  .dashboard-mobile-prompt {
+    display: block;
+  }
+
+  .pet-photo-initial {
+    font-size: 24px;
+  }
+
+  .compact-pet-open {
+    min-height: 40px;
+  }
+
+  .pet-manage-toggle,
+  .pet-manage-menu .button {
+    min-height: 40px;
+  }
+}
+
+/* La publicación tiene cuatro recorridos; en móvil se ordenan en dos filas. */
+.publish-tabs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 620px) {
+  .publish-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -74,6 +74,161 @@ En la respuesta, copia `sesion.token` a la variable `token`. En Postman, para la
 
 El registro responde `201 Created`; el inicio de sesión responde `200 OK`.
 
+## Flujos funcionales de mascotas y avisos
+
+En Huellas, el perfil describe a la mascota y su situación actual. Los reportes registran hechos puntuales: pérdida, encuentro o peligro. La adopción es un estado del perfil; el interés en adoptar es una solicitud de contacto.
+
+### Registrar una mascota
+
+```text
+POST {{baseUrl}}/mascotas
+```
+
+Incluye el token. Solo son obligatorios el nombre y la especie; el perfil queda privado al crearse.
+
+```json
+{
+  "nombre": "Luna",
+  "especie": "Perro",
+  "raza": "Mestiza",
+  "edad": 3,
+  "sexo": "Hembra",
+  "descripcion": "Tiene una mancha blanca en el pecho.",
+  "ubicacion": {
+    "localidad": "CABA",
+    "provincia": "Ciudad Autónoma de Buenos Aires",
+    "pais": "Argentina"
+  }
+}
+```
+
+La respuesta contiene el `id` de la mascota. Guárdalo para editar el perfil o cambiar su estado. Para ver tus perfiles, usa `GET {{baseUrl}}/mascotas/propias` con el token. Si ya sabes dónde está, puedes indicar el estado al crearla: agrega `"estado": "en_refugio"` o `"estado": "en_transito"` al mismo cuerpo. Sin estado, se crea como `registrada`.
+
+| Estado | Uso |
+| --- | --- |
+| `registrada` | Perfil básico, todavía sin oferta pública |
+| `en_adopcion` | Busca familia; el perfil se publica |
+| `en_refugio` | Actualmente está bajo cuidado de un refugio |
+| `en_transito` | Actualmente vive temporalmente con una familia de tránsito |
+| `adoptada` | La adopción terminó; el perfil sale de las búsquedas públicas |
+
+El estado dice qué situación tiene la mascota. El rol `refugio` o `transito` identifica a una persona colaboradora. Para invitar una cuenta existente, usa `POST {{baseUrl}}/mascotas/{{idMascota}}/responsables` con `{"email":"persona@example.com","rol":"transito"}` o `rol: "refugio"`. La persona invitada debe aceptar antes de acceder al perfil. Quien crea el perfil queda como responsable principal.
+
+La persona invitada acepta con su propio token mediante `POST {{baseUrl}}/mascotas/{{idMascota}}/responsables/aceptar`. Una vez aceptada, puede consultar el perfil en `GET {{baseUrl}}/mascotas/propias`.
+
+Por ejemplo, el mismo alta puede registrar una mascota en tránsito:
+
+```json
+{
+  "nombre": "Luna",
+  "especie": "Perro",
+  "estado": "en_transito"
+}
+```
+
+Usa `"estado": "en_refugio"` si el animal está en un refugio.
+
+### Ofrecer una mascota en adopción o marcarla como adoptada
+
+Para publicar un perfil que busca familia, cambia el estado:
+
+```text
+PATCH {{baseUrl}}/mascotas/{{idMascota}}/estado
+```
+
+```json
+{
+  "estado": "en_adopcion"
+}
+```
+
+La API publica el perfil. Una persona interesada envía `POST {{baseUrl}}/contacto/solicitudes` con `tipo: "adopcion"` y un mensaje. El responsable acepta o rechaza la solicitud y decide si comparte su contacto. Aceptarla no marca automáticamente la mascota como adoptada: cuando la adopción se completa, el responsable envía `{"estado":"adoptada"}` a la misma ruta. Si hay un aviso de pérdida abierto, primero hay que resolverlo o cancelarlo.
+
+La solicitud incluye `mascotaId`, `tipo` y `mensaje`. El responsable la responde en `PATCH {{baseUrl}}/contacto/solicitudes/{{idSolicitud}}` con `{"decision":"aceptar","compartirContacto":false}` o la rechaza con `decision: "rechazar"`.
+
+```json
+{
+  "mascotaId": "ID_DE_MASCOTA",
+  "tipo": "adopcion",
+  "mensaje": "Quiero adoptarla. Vivo en un departamento y tengo experiencia con perros."
+}
+```
+
+### Avisar que una mascota está perdida
+
+Solo una persona que administra el perfil puede publicar el aviso:
+
+```text
+POST {{baseUrl}}/mascotas/{{idMascota}}/reportes/perdida
+```
+
+```json
+{
+  "fecha": "2026-11-30T18:30:00-03:00",
+  "localidad": "Palermo",
+  "provincia": "Ciudad Autónoma de Buenos Aires",
+  "pais": "Argentina",
+  "descripcion": "Se perdió cerca de Plaza Italia. Lleva collar azul y responde al nombre Luna.",
+  "latitud": -34.5805,
+  "longitud": -58.4203
+}
+```
+
+La localidad y una descripción de al menos 10 caracteres son obligatorias. Las coordenadas son opcionales, pero deben enviarse juntas. El perfil se publica con sus datos públicos y el aviso queda abierto. Las coordenadas exactas solo aparecen al responsable; las búsquedas públicas muestran la zona general.
+
+Si el perfil figura como `adoptada`, primero cambia su estado a `registrada` para poder publicar una pérdida.
+
+La respuesta es el perfil actualizado. El identificador del aviso queda en `reportePerdida.reporteId`.
+
+Busca casos abiertos con `GET {{baseUrl}}/reportes?tipo=perdida` o `GET {{baseUrl}}/mascotas?estado=perdida`. Para cerrar el aviso cuando la mascota aparece, usa el `reporteId` de la respuesta:
+
+```text
+PATCH {{baseUrl}}/reportes/{{idReporte}}/estado
+```
+
+```json
+{
+  "estado": "resuelto"
+}
+```
+
+También se puede usar `cancelado` si el aviso se publicó por error. Solo el creador del aviso o una persona que administra la mascota puede cerrarlo.
+
+### Registrar un animal encontrado o en peligro
+
+Usa `POST {{baseUrl}}/reportes` con el token. No hace falta que exista un perfil de esa mascota. Si ya conoces un perfil, agrega su `mascotaId` para relacionar el aviso.
+
+```json
+{
+  "tipo": "en_peligro",
+  "mascotaId": "ID_DE_MASCOTA_OPCIONAL",
+  "especie": "Perro",
+  "descripcion": "Está herido y no puede apoyar una pata. Se encuentra junto a la entrada norte del parque.",
+  "localidad": "Palermo",
+  "provincia": "Ciudad Autónoma de Buenos Aires",
+  "pais": "Argentina",
+  "referenciaUbicacion": "Entrada norte del parque, junto a la fuente",
+  "fechaHecho": "2026-11-30T18:30:00-03:00",
+  "latitud": -34.5805,
+  "longitud": -58.4203
+}
+```
+
+`tipo` puede ser `encontrada` para un animal hallado o `en_peligro` para una situación de riesgo. Especie, localidad y descripción son obligatorias; la descripción debe tener entre 10 y 1500 caracteres. También se pueden filtrar los avisos con `GET {{baseUrl}}/reportes?tipo=encontrada`, `GET {{baseUrl}}/reportes?tipo=en_peligro` o por localidad. Las coordenadas exactas solo son visibles para quien creó el reporte y para responsables de un perfil relacionado.
+
+Quien quiera ayudar envía `POST {{baseUrl}}/contacto/reportes/solicitudes` con `reporteId` y un mensaje. El reportante responde con `PATCH {{baseUrl}}/contacto/reportes/solicitudes/{{idSolicitud}}`; solo se comparte su email y teléfono si acepta y autoriza el contacto. El creador consulta sus reportes con `GET {{baseUrl}}/reportes/mios` y cierra el caso con `PATCH /reportes/{{idReporte}}/estado`. Al cerrarlo, las solicitudes abiertas se rechazan y el contacto autorizado se revoca.
+
+```json
+{
+  "reporteId": 42,
+  "mensaje": "Puedo acercarme al parque y ayudar. ¿Me confirma el punto exacto?"
+}
+```
+
+`referenciaUbicacion` es pública: describe un punto de referencia, no un domicilio particular ni datos personales.
+
+La creación responde con `201 Created` y devuelve `reporte.id`, que se usa para consultar o cerrar ese aviso.
+
 ## Probar el CRUD de servicios
 
 Usa un servicio propio de prueba para editarlo y eliminarlo. Los seis servicios iniciales de CABA sirven para consultar el listado y el mapa, pero no pertenecen a tu cuenta y no se pueden editar ni borrar con ella.
@@ -162,7 +317,17 @@ Las rutas de escritura requieren token, salvo el registro de cuenta y el inicio 
 | Mascotas | `GET /mascotas/propias` | Consultar perfiles propios y compartidos |
 | Mascotas | `POST /mascotas` | Crear un perfil |
 | Mascotas | `PUT /mascotas/:id` | Editar un perfil autorizado |
+| Mascotas | `PATCH /mascotas/:id/estado` | Ofrecer en adopción o marcar como adoptada |
+| Mascotas | `POST /mascotas/:id/reportes/perdida` | Publicar un aviso de pérdida |
 | Mascotas | `DELETE /mascotas/:id` | Borrar un perfil autorizado |
+| Reportes | `GET /reportes` | Buscar avisos abiertos |
+| Reportes | `GET /reportes/mios` | Consultar avisos propios y sus coordenadas privadas |
+| Reportes | `GET /reportes/:id` | Consultar un aviso; los permisos habilitan coordenadas privadas |
+| Reportes | `POST /reportes` | Registrar un animal encontrado o en peligro |
+| Reportes | `PATCH /reportes/:id/estado` | Resolver o cancelar un aviso |
+| Contacto | `POST /contacto/solicitudes` | Consultar, pedir adopción o informar un avistamiento |
+| Contacto | `POST /contacto/reportes/solicitudes` | Ofrecer ayuda a quien creó un reporte |
+| Contacto | `GET /contacto/reportes/solicitudes` | Consultar solicitudes de ayuda propias y recibidas |
 | Servicios | `GET /lugares` o `GET /lugares/:id` | Consultar servicios |
 | Servicios | `POST /lugares` | Agregar un servicio |
 | Servicios | `PUT /lugares/:id` | Editar un servicio propio |

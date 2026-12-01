@@ -118,7 +118,8 @@
       <h1>Red de registro y búsqueda de mascotas</h1>
       <p>
         API para perfiles de mascotas, búsqueda, avisos de pérdida, adopción,
-        contacto con autorización y servicios en el mapa.
+        reportes de animales encontrados o en peligro, contacto con autorización
+        y servicios en el mapa.
       </p>
     </header>
 
@@ -167,7 +168,8 @@
             <td><code>POST /mascotas</code></td>
             <td>
               Registrar una mascota en el perfil autenticado. Requiere nombre y
-              especie; inicia privada.
+              especie; por defecto inicia privada y registrada. Se puede indicar
+              como estado inicial en_adopcion, en_refugio o en_transito.
             </td>
           </tr>
           <tr>
@@ -187,14 +189,17 @@
             <td>Actualizar el perfil que administras.</td>
           </tr>
           <tr>
-            <td><code>POST /mascotas/ID/reportes/perdida</code></td>
-            <td>Publicar un aviso de pérdida con localidad aproximada.</td>
-          </tr>
-          <tr>
             <td><code>PATCH /mascotas/ID/estado</code></td>
             <td>
-              Cambiar a adopción, refugio, tránsito, encontrada u otro estado
-              permitido.
+              Cambiar el perfil a registrada, en_adopcion, en_refugio,
+              en_transito o adoptada. Adoptada oculta el perfil en búsquedas.
+            </td>
+          </tr>
+          <tr>
+            <td><code>POST /mascotas/ID/reportes/perdida</code></td>
+            <td>
+              Abrir un aviso de pérdida asociado al perfil. Requiere localidad
+              aproximada y descripción; las coordenadas son opcionales.
             </td>
           </tr>
         </tbody>
@@ -206,12 +211,75 @@
         privadas, email ni teléfono.
       </p>
       <p>
+        <code>en_refugio</code> indica que la mascota está bajo cuidado actual
+        de un refugio; <code>en_transito</code>, que vive temporalmente con una
+        familia. El estado describe la situación del animal. El rol
+        <code>refugio</code> o <code>transito</code> se asigna a una persona
+        invitada como colaboradora en <code>POST /mascotas/ID/responsables</code>;
+        debe aceptar antes de ver el perfil.
+      </p>
+      <p>
         Para subir fotos, usa <code>POST /mascotas/ID/fotos</code> con el archivo
         binario como cuerpo y su tipo MIME (<code>image/jpeg</code>,
         <code>image/png</code> o <code>image/webp</code>). Cada foto puede pesar
         hasta 5 MB y cada perfil admite hasta cinco. Las fotos de perfiles
         privados requieren una sesión con permiso para ver esa mascota; se
         consultan con <code>GET /mascotas/ID/fotos/NOMBRE</code>.
+      </p>
+    </section>
+
+    <section>
+      <h2>Animales encontrados o en peligro</h2>
+      <p>
+        La pérdida es un aviso ligado al perfil de una mascota. Un encuentro o
+        una situación de peligro puede reportarse aunque el animal no tenga
+        perfil. Los avisos se consultan en <code>GET /reportes</code>; por
+        defecto solo muestra casos abiertos. Filtra con <code>tipo</code>
+        (<code>perdida</code>, <code>encontrada</code> o <code>en_peligro</code>)
+        y con localidad, provincia, país o especie.
+      </p>
+      <p>
+        Para registrar un animal encontrado o en peligro, usa
+        <code>POST /reportes</code> con sesión y envía tipo, especie, descripción
+        y localidad. Puedes agregar <code>mascotaId</code> si ya existe un perfil,
+        una referencia de ubicación, fecha y coordenadas. La descripción debe
+        tener entre 10 y 1500 caracteres. La referencia de ubicación se publica;
+        usa un punto de referencia, no un domicilio particular ni datos personales.
+      </p>
+      <pre><code>{
+  "tipo": "en_peligro",
+  "especie": "Perro",
+  "descripcion": "Está herido junto a la entrada norte del parque.",
+  "localidad": "Palermo",
+  "pais": "Argentina",
+  "referenciaUbicacion": "Entrada norte, junto a la fuente",
+  "latitud": -34.5805,
+  "longitud": -58.4203
+}</code></pre>
+      <p>
+        La lista pública no expone las coordenadas exactas. Quien creó el aviso
+        consulta sus reportes, incluidos los cerrados y sus coordenadas, con
+        <code>GET /reportes/mios</code>; quienes administran un perfil relacionado
+        pueden verlas con <code>GET /reportes/ID</code>. Solo la persona creadora
+        o quien administra el perfil relacionado puede cerrar un aviso con
+        <code>PATCH /reportes/ID/estado</code>, usando
+        <code>{"estado":"resuelto"}</code> o
+        <code>{"estado":"cancelado"}</code>.
+      </p>
+      <p>
+        Para ofrecer ayuda al reportante, envía
+        <code>POST /contacto/reportes/solicitudes</code> con el identificador
+        del reporte y un mensaje. El reportante responde en
+        <code>PATCH /contacto/reportes/solicitudes/ID</code> y decide si comparte
+        su teléfono y email. Al cerrar el reporte se rechazan solicitudes
+        pendientes y se revoca el contacto compartido.
+      </p>
+      <p>
+        Para cerrar un aviso de pérdida, también se puede usar el
+        <code>reporteId</code> incluido en el perfil devuelto al publicarlo.
+        Una mascota con aviso de pérdida abierto debe volver a encontrarse o
+        cancelar ese aviso antes de cambiar su estado a adoptada. Un perfil
+        adoptado debe reabrirse como registrada antes de publicar una pérdida.
       </p>
     </section>
 
@@ -231,9 +299,13 @@
       <h2>Contacto protegido</h2>
       <p>
         Una persona registrada envía <code>POST /contacto/solicitudes</code> con
-        <code>{"mascotaId":"ID","mensaje":"Quiero ayudar a encontrarla."}</code
-        >. El responsable puede revisar <code>GET /contacto/solicitudes</code> y
-        aceptar o rechazar con <code>PATCH /contacto/solicitudes/ID</code>.
+        <code>mascotaId</code>, <code>mensaje</code> y un tipo opcional:
+        <code>consulta</code>, <code>adopcion</code> o
+        <code>avistamiento</code>. La solicitud de adopción solo se admite para
+        perfiles <code>en_adopcion</code>. El responsable revisa
+        <code>GET /contacto/solicitudes</code> y responde con
+        <code>PATCH /contacto/solicitudes/ID</code>. Aceptar no marca la mascota
+        como adoptada; eso se hace al completar la adopción.
       </p>
       <p>
         Quien envió una solicitud puede cancelarla mientras siga pendiente con

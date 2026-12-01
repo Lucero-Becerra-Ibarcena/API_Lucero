@@ -266,6 +266,32 @@ router.delete("/me", autenticacionRequerida, async (req, res) => {
   const mascotasSinResponsable = [];
   db.exec("BEGIN IMMEDIATE");
   try {
+    const avisosPerdida = db
+      .prepare(
+        `SELECT id, mascota_id FROM reportes_animales
+         WHERE reportante_id = ? AND tipo = 'perdida' AND estado = 'abierto'`,
+      )
+      .all(usuario.id);
+    for (const aviso of avisosPerdida) {
+      const nuevoResponsable = db
+        .prepare(
+          `SELECT usuario_id FROM responsables_mascota
+           WHERE mascota_id = ? AND usuario_id <> ? AND estado = 'activo'
+           ORDER BY CASE rol WHEN 'principal' THEN 0 ELSE 1 END, usuario_id
+           LIMIT 1`,
+        )
+        .get(aviso.mascota_id, usuario.id);
+      if (nuevoResponsable) {
+        db.prepare(
+          "UPDATE reportes_animales SET reportante_id = ?, actualizado_en = ? WHERE id = ?",
+        ).run(nuevoResponsable.usuario_id, ahora(), aviso.id);
+        db.prepare(
+          `UPDATE solicitudes_reportes SET destinatario_id = ?
+           WHERE reporte_id = ? AND destinatario_id = ? AND estado = 'pendiente'`,
+        ).run(nuevoResponsable.usuario_id, aviso.id, usuario.id);
+      }
+    }
+
     for (const vinculo of vinculos) {
       if (vinculo.rol !== "principal") continue;
       const otrosResponsables = db

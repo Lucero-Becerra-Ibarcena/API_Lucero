@@ -58,6 +58,7 @@ db.exec(`
     solicitante_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
     destinatario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
     mensaje TEXT NOT NULL,
+    tipo TEXT NOT NULL DEFAULT 'consulta' CHECK (tipo IN ('consulta', 'adopcion', 'avistamiento')),
     estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'aceptada', 'rechazada')),
     compartir_contacto INTEGER NOT NULL DEFAULT 0,
     creado_en TEXT NOT NULL,
@@ -65,6 +66,61 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS solicitudes_destinatario_idx ON solicitudes_contacto(destinatario_id, estado);
   CREATE INDEX IF NOT EXISTS solicitudes_solicitante_idx ON solicitudes_contacto(solicitante_id, estado);
+
+  -- Avisos temporales: mascotas perdidas, animales encontrados o en peligro.
+  CREATE TABLE IF NOT EXISTS reportes_animales (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tipo TEXT NOT NULL CHECK (tipo IN ('perdida', 'encontrada', 'en_peligro')),
+    mascota_id TEXT,
+    reportante_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    especie TEXT NOT NULL,
+    descripcion TEXT NOT NULL,
+    localidad TEXT NOT NULL,
+    provincia TEXT NOT NULL DEFAULT '',
+    pais TEXT NOT NULL DEFAULT '',
+    referencia_ubicacion TEXT NOT NULL DEFAULT '',
+    latitud_privada REAL,
+    longitud_privada REAL,
+    publicar_antes INTEGER NOT NULL DEFAULT 1 CHECK (publicar_antes IN (0, 1)),
+    fecha_hecho TEXT NOT NULL,
+    estado TEXT NOT NULL DEFAULT 'abierto' CHECK (estado IN ('abierto', 'resuelto', 'cancelado')),
+    creado_en TEXT NOT NULL,
+    actualizado_en TEXT NOT NULL,
+    resuelto_en TEXT,
+    CHECK ((latitud_privada IS NULL) = (longitud_privada IS NULL)),
+    CHECK (latitud_privada IS NULL OR latitud_privada BETWEEN -90 AND 90),
+    CHECK (longitud_privada IS NULL OR longitud_privada BETWEEN -180 AND 180)
+  );
+  CREATE INDEX IF NOT EXISTS reportes_animales_estado_tipo_idx
+    ON reportes_animales(estado, tipo, creado_en DESC);
+  CREATE INDEX IF NOT EXISTS reportes_animales_localidad_idx
+    ON reportes_animales(localidad, provincia, pais, estado);
+  CREATE INDEX IF NOT EXISTS reportes_animales_mascota_idx
+    ON reportes_animales(mascota_id, estado, tipo);
+  CREATE UNIQUE INDEX IF NOT EXISTS reporte_perdida_abierta_unico
+    ON reportes_animales(mascota_id)
+    WHERE tipo = 'perdida' AND estado = 'abierto' AND mascota_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS reportes_animales_reportante_idx
+    ON reportes_animales(reportante_id, creado_en DESC);
+
+  -- Contacto con quien publicó un aviso de animal encontrado o en peligro.
+  CREATE TABLE IF NOT EXISTS solicitudes_reportes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    reporte_id INTEGER NOT NULL REFERENCES reportes_animales(id) ON DELETE CASCADE,
+    solicitante_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    destinatario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    mensaje TEXT NOT NULL,
+    estado TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente', 'aceptada', 'rechazada')),
+    compartir_contacto INTEGER NOT NULL DEFAULT 0,
+    creado_en TEXT NOT NULL,
+    respondido_en TEXT
+  );
+  CREATE INDEX IF NOT EXISTS solicitudes_reportes_destinatario_idx
+    ON solicitudes_reportes(destinatario_id, estado);
+  CREATE INDEX IF NOT EXISTS solicitudes_reportes_solicitante_idx
+    ON solicitudes_reportes(solicitante_id, estado);
+  CREATE INDEX IF NOT EXISTS solicitudes_reportes_reporte_idx
+    ON solicitudes_reportes(reporte_id, estado);
 
   -- Lugares de servicio aportados por la comunidad.
   CREATE TABLE IF NOT EXISTS lugares (
@@ -107,6 +163,26 @@ db.exec(`
     aplicada_en TEXT NOT NULL
   );
 `);
+
+// Añade campos nuevos a instalaciones existentes sin borrar los reportes guardados.
+const columnasReporte = db
+  .prepare("PRAGMA table_info(reportes_animales)")
+  .all()
+  .map((columna) => columna.name);
+if (!columnasReporte.includes("publicar_antes")) {
+  db.exec(
+    "ALTER TABLE reportes_animales ADD COLUMN publicar_antes INTEGER NOT NULL DEFAULT 1 CHECK (publicar_antes IN (0, 1))",
+  );
+}
+const columnasSolicitud = db
+  .prepare("PRAGMA table_info(solicitudes_contacto)")
+  .all()
+  .map((columna) => columna.name);
+if (!columnasSolicitud.includes("tipo")) {
+  db.exec(
+    "ALTER TABLE solicitudes_contacto ADD COLUMN tipo TEXT NOT NULL DEFAULT 'consulta' CHECK (tipo IN ('consulta', 'adopcion', 'avistamiento'))",
+  );
+}
 
 /** Devuelve la fecha actual en formato ISO para persistirla en SQLite. */
 export function ahora() {

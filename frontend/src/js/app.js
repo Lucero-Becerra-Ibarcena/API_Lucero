@@ -7,6 +7,7 @@ import {
   saveSession,
 } from "./api.js";
 import {
+  animalReportCard,
   emptyState,
   esc,
   petCard,
@@ -55,6 +56,9 @@ const state = {
   user: getCachedUser(),
   pets: [],
   lost: [],
+  animalReports: [],
+  myReports: [],
+  reportRequests: [],
   adoptions: [],
   places: [],
   ownPets: [],
@@ -181,7 +185,7 @@ function readRoute() {
   }
   if (view === "publicar") {
     const type = new URLSearchParams(location.search).get("tipo");
-    state.publishType = ["perdida", "encontrada", "en_adopcion"].includes(type)
+    state.publishType = ["perdida", "encontrada", "en_peligro", "en_adopcion"].includes(type)
       ? type
       : "perdida";
     state.previousView = priorView === "publicar" ? "inicio" : priorView;
@@ -215,10 +219,24 @@ async function loadRouteData() {
       if (value !== undefined && String(value).trim())
         params.set(field, String(value).trim());
     }
-    const pets = await api(`/mascotas${params.size ? `?${params}` : ""}`);
-    if (kind === "buscar") state.searchResults = pets;
-    else if (kind === "perdidas") state.lost = pets;
-    else state.adoptions = pets;
+    if (kind === "perdidas") {
+      const reportParams = new URLSearchParams();
+      for (const field of ["especie", "localidad", "pais"]) {
+        const value = state.searchFilters[kind]?.[field];
+        if (value !== undefined && String(value).trim())
+          reportParams.set(field, String(value).trim());
+      }
+      const [pets, reports] = await Promise.all([
+        api(`/mascotas${params.size ? `?${params}` : ""}`),
+        api(`/reportes${reportParams.size ? `?${reportParams}` : ""}`),
+      ]);
+      state.lost = pets;
+      state.animalReports = reports.filter((report) => report.tipo !== "perdida");
+    } else {
+      const pets = await api(`/mascotas${params.size ? `?${params}` : ""}`);
+      if (kind === "buscar") state.searchResults = pets;
+      else state.adoptions = pets.filter((pet) => !pet.reportePerdida);
+    }
   } else if (state.view === "servicios") {
     const params = new URLSearchParams();
     for (const field of ["categoria", "localidad", "pais"]) {
@@ -455,6 +473,7 @@ function topActions() {
 function homeView() {
   const featured = state.pets.length ? state.pets.slice(0, 4) : previewPets;
   const hasPreview = state.pets.length === 0;
+  const recentReports = state.animalReports.slice(0, 2);
   return `<section class="hero">
     <div class="hero-copy"><div class="eyebrow">HUELLAS · RED DE CUIDADO ANIMAL</div><h1>Una red para <em>cuidarlos</em></h1>
       <p>Registrá, buscá y ayudá. Porque cada mascota merece volver a casa.</p>
@@ -463,7 +482,7 @@ function homeView() {
     </div><div class="hero-image-slot" aria-hidden="true"></div>
   </section>
   <section class="quick-grid" aria-label="Accesos rápidos">
-    <button class="quick-tile" data-action="report-public">${icon("paw", "quick-icon")}<strong>Publicar aviso</strong><small>Perdida o encontrada</small></button>
+    <button class="quick-tile" data-action="report-public">${icon("paw", "quick-icon")}<strong>Publicar aviso</strong><small>Pérdida, encuentro o riesgo</small></button>
     <button class="quick-tile" data-view="adopcion">${icon("house", "quick-icon")}<strong>Buscar en adopción</strong><small>Un hogar para cada uno</small></button>
     <button class="quick-tile" data-view="servicios">${icon("medical", "quick-icon")}<strong>Servicios</strong><small>Veterinarias y refugios</small></button>
     <button class="quick-tile" data-view="mias">${icon("heart", "quick-icon")}<strong>Cuidado compartido</strong><small>Compartí responsabilidades</small></button>
@@ -472,20 +491,24 @@ function homeView() {
     <div class="section-row"><div><div class="eyebrow">DE LA COMUNIDAD</div><h2>Avisos recientes</h2>${hasPreview ? '<p class="preview-note">Ejemplos para mostrar el diseño. Los avisos publicados aparecerán aquí.</p>' : ""}</div><button class="text-link" data-view="perdidas">Ver todos ${icon("arrowRight")}</button></div>
     <div class="cards-grid landing-cards">${featured.map((pet) => petCard(pet, { demo: hasPreview, compact: true, favorite: state.favorites.has(pet.id) })).join("")}</div>
   </section>
+  ${recentReports.length ? `<section class="community-reports"><div class="section-row"><div><div class="eyebrow">ENCONTRADOS O EN PELIGRO</div><h2>Otros animales que necesitan ayuda</h2></div><button class="text-link" data-view="perdidas">Ver avisos ${icon("arrowRight")}</button></div><div class="inbox-list">${recentReports.map((report) => animalReportCard(report, { mine: state.myReports.some((mine) => String(mine.id) === String(report.id)) })).join("")}</div></section>` : ""}
   <section class="community-banner"><div><div class="eyebrow">JUNTOS ES MEJOR</div><h2>¿Necesitás ayuda?</h2><p>Consultá nuestros servicios o sumate a la comunidad. Siempre hay una mano cerca.</p><button class="button button-primary" data-view="servicios">Explorar servicios ${icon("arrowRight")}</button></div></section>`;
 }
 
 function dashboardView() {
-  const pendingRequests = state.requests.filter(
+  const pendingRequests = [...state.requests, ...state.reportRequests].filter(
     (request) => request.estado === "pendiente",
   ).length;
-  const activeNotices = state.ownPets.filter((pet) =>
-    ["perdida", "en_adopcion"].includes(pet.estado),
-  ).length;
+  const activeNotices =
+    state.ownPets.filter(
+      (pet) => pet.reportePerdida || pet.estado === "en_adopcion",
+    ).length +
+    state.myReports.filter((report) => report.estado === "abierto").length;
   const latest = state.pets.length
     ? state.pets.slice(0, 4)
     : previewPets.slice(0, 4);
   const hasPreview = state.pets.length === 0;
+  const recentReports = state.animalReports.slice(0, 2);
   return `<section class="dashboard-hero">
       <div class="dashboard-hero-copy"><div class="eyebrow">TU ESPACIO EN HUELLAS</div><h1>¡Hola, ${esc(state.user.nombre.split(" ")[0])}!</h1><p>Una red para cuidarlos. Registrá, buscá y ayudá, porque cada mascota merece volver a casa.</p><p class="dashboard-mobile-prompt">¿Qué querés hacer hoy?</p>
       <form class="dashboard-search" data-form="search-pets" data-kind="buscar"><span class="dashboard-search-icon">${icon("search")}</span><input name="q" type="search" aria-label="Buscar mascotas" placeholder="Nombre, especie, raza o barrio"><button type="submit"><span>Buscar</span></button></form>
@@ -506,7 +529,8 @@ function dashboardView() {
     </section>
     <section class="dashboard-recent"><div class="section-row"><div><div class="eyebrow">CERCA DE TU COMUNIDAD</div><h2>Avisos recientes</h2>${hasPreview ? '<p class="preview-note">Ejemplos para mostrar el diseño. Los avisos publicados aparecerán aquí.</p>' : ""}</div><button class="text-link" data-view="perdidas">Ver todos ${icon("arrowRight")}</button></div>
       <div class="cards-grid dashboard-cards">${latest.map((pet) => petCard(pet, { demo: hasPreview, compact: true, favorite: state.favorites.has(pet.id) })).join("")}</div>
-    </section>`;
+    </section>
+    ${recentReports.length ? `<section class="community-reports"><div class="section-row"><div><div class="eyebrow">ENCONTRADOS O EN PELIGRO</div><h2>Otros animales que necesitan ayuda</h2></div><button class="text-link" data-view="perdidas">Ver avisos ${icon("arrowRight")}</button></div><div class="inbox-list">${recentReports.map((report) => animalReportCard(report, { mine: state.myReports.some((mine) => String(mine.id) === String(report.id)) })).join("")}</div></section>` : ""}`;
 }
 
 function searchForm(kind) {
@@ -540,7 +564,7 @@ function searchForm(kind) {
       <div class="search-control"><label for="search-pet-age">Edad exacta</label><input id="search-pet-age" name="edad" type="number" min="0" step="1" placeholder="Años" value="${value("edad")}"></div>
       <div class="search-control"><label for="search-pet-vaccinated">Vacunación</label><select id="search-pet-vaccinated" name="vacunado"><option value="" ${selected("vacunado", "")}>Cualquiera</option><option value="true" ${selected("vacunado", "true")}>Al día</option><option value="false" ${selected("vacunado", "false")}>Pendiente</option></select></div>
       <div class="search-control"><label for="search-pet-caregiver">Responsable o cuidador</label><input id="search-pet-caregiver" name="responsable" placeholder="Nombre" value="${value("responsable")}"></div>
-      ${kind === "buscar" ? `<div class="search-control"><label for="search-pet-status">Estado</label><select id="search-pet-status" name="estado"><option value="" ${selected("estado", "")}>Cualquiera</option><option value="perdida" ${selected("estado", "perdida")}>Perdida</option><option value="encontrada" ${selected("estado", "encontrada")}>Encontrada</option><option value="en_adopcion" ${selected("estado", "en_adopcion")}>En adopción</option><option value="en_refugio" ${selected("estado", "en_refugio")}>En refugio</option><option value="en_transito" ${selected("estado", "en_transito")}>En tránsito</option></select></div>` : ""}
+      ${kind === "buscar" ? `<div class="search-control"><label for="search-pet-status">Situación del perfil</label><select id="search-pet-status" name="estado"><option value="" ${selected("estado", "")}>Cualquiera</option><option value="perdida" ${selected("estado", "perdida")}>Aviso de pérdida abierto</option><option value="en_adopcion" ${selected("estado", "en_adopcion")}>En adopción</option><option value="en_refugio" ${selected("estado", "en_refugio")}>En refugio</option><option value="en_transito" ${selected("estado", "en_transito")}>En tránsito</option></select></div>` : ""}
     </div></details>
     <button class="button button-primary search-submit">Buscar ${icon("search")}</button>
   </form>`;
@@ -569,18 +593,19 @@ function favoritesView() {
 
 function petListView(kind) {
   const isLost = kind === "perdidas";
-  const title = isLost ? "Buscando a su familia" : "Esperando un hogar";
+  const title = isLost ? "Avisos de animales" : "Mascotas en adopción";
   const description = isLost
-    ? "Filtra por nombre, especie o localidad. Los avisos muestran una zona general para proteger a quienes cuidan."
+    ? "Revisa avisos de mascotas perdidas y reportes de animales encontrados o en peligro. Cada caso tiene una acción distinta."
     : "Conoce a las mascotas que buscan una familia responsable. El primer contacto se hace dentro de Huellas.";
   const pets = isLost ? state.lost : state.adoptions;
   const sectionAction = isLost
     ? `<div class="section-actions"><button class="button button-outline" data-view="adopcion">Ver adopciones</button><button class="button button-danger-soft" data-action="report-public">${icon("plus")} Publicar aviso</button></div>`
     : `<button class="button button-outline" data-view="perdidas">Avisos de pérdida</button>`;
-  return `${sectionHeader(isLost ? "AYUDEMOS A ENCONTRAR" : "ADOPCIÓN RESPONSABLE", title, description, sectionAction)}
+  return `${sectionHeader(isLost ? "AVISOS DE LA COMUNIDAD" : "ADOPCIÓN RESPONSABLE", title, description, sectionAction)}
     ${searchForm(kind)}
-    <div class="results-bar"><span><strong>${pets.length}</strong> ${pets.length === 1 ? "resultado" : "resultados"}</span><span>Resultados de la comunidad</span></div>
-    ${pets.length ? `<div class="cards-grid">${pets.map((pet) => petCard(pet, { favorite: state.favorites.has(pet.id) })).join("")}</div>` : emptyState({ icon: isLost ? "search" : "house", title: isLost ? "No encontramos avisos con esos filtros" : "Aún no hay perfiles en adopción", text: isLost ? "Prueba con otra localidad o vuelve a buscar más tarde. Si estás buscando a una mascota, publica un aviso." : "Cuando un refugio o responsable publique un perfil, aparecerá acá." })}`;
+    <div class="results-bar"><span><strong>${pets.length}</strong> ${pets.length === 1 ? (isLost ? "aviso de pérdida" : "perfil en adopción") : (isLost ? "avisos de pérdida" : "perfiles en adopción")}</span><span>Resultados de la comunidad</span></div>
+    ${pets.length ? `<div class="cards-grid">${pets.map((pet) => petCard(pet, { favorite: state.favorites.has(pet.id) })).join("")}</div>` : emptyState({ icon: isLost ? "search" : "house", title: isLost ? "No hay avisos de pérdida con esos filtros" : "Aún no hay perfiles en adopción", text: isLost ? "Prueba otra localidad o publica un aviso si buscas a una mascota." : "Cuando un responsable publique un perfil en adopción, aparecerá acá." })}
+    ${isLost ? `<section class="community-reports"><div class="section-row"><div><div class="eyebrow">ENCONTRADOS O EN PELIGRO</div><h2>Otros avisos de la comunidad</h2><p>Contacta a quien publicó el aviso si puedes acercarte o ayudar.</p></div></div>${state.animalReports.length ? `<div class="inbox-list">${state.animalReports.map((report) => animalReportCard(report, { mine: state.myReports.some((mine) => String(mine.id) === String(report.id)) })).join("")}</div>` : emptyState({ icon: "paw", title: "No hay otros avisos abiertos", text: "Los reportes de animales encontrados o en peligro aparecerán acá." })}</section>` : ""}`;
 }
 
 function serviceIcon(category = "") {
@@ -734,7 +759,7 @@ function ownView() {
     : emptyPets(
         "paw",
         "Aún no agregaste mascotas",
-        "Crea el primer perfil. Puedes sumar salud, identificación, ubicación, fotos y más.",
+        "Crea el primer perfil e indica si vive en casa, está en tránsito, en un refugio o busca adopción.",
         "Registrar mascota",
         "open-pet",
       );
@@ -744,21 +769,37 @@ function ownView() {
         `<article class="inbox-card"><div class="inbox-top"><strong>Invitación para cuidar a ${esc(invite.mascota?.nombre || "una mascota")}</strong><span>${esc(invite.rol)}</span></div><p>${esc(invite.mascota?.especie || "")} · El perfil se suma a tus mascotas cuando aceptes.</p><div class="inbox-actions"><button class="button button-primary button-small" data-action="accept-invite" data-id="${esc(invite.mascotaId)}">Aceptar invitación</button></div></article>`,
     )
     .join("");
+  const openReports = state.myReports.filter(
+    (report) => report.estado === "abierto" && report.tipo !== "perdida",
+  );
+  const reports = openReports.length
+    ? `<section class="soft-panel invite-panel"><div class="section-row"><div><h2>Avisos que publicaste</h2><p>Actualiza cada caso cuando el animal ya esté a salvo o haya vuelto con su familia.</p></div></div><div class="inbox-list">${openReports.map((report) => animalReportCard(report, { mine: true })).join("")}</div></section>`
+    : "";
   return `${sectionHeader("TU PERFIL", "Mis mascotas", "Sus datos y cuidados, siempre a mano.", `<button class="button button-primary" data-action="open-pet">${icon("plus")} Registrar mascota</button>`)}
     ${invites ? `<section class="soft-panel invite-panel"><div class="section-row"><div><h2>Invitaciones de cuidado</h2><p>Primero aceptas, luego tendrás acceso al perfil.</p></div></div><div class="inbox-list">${invites}</div></section>` : ""}
+    ${reports}
     <div class="results-bar"><span><strong>${state.ownPets.length}</strong> ${state.ownPets.length === 1 ? "mascota en tu perfil" : "mascotas en tu perfil"}</span><span>Los perfiles nuevos son privados hasta que los publiques.</span></div>${pets}`;
 }
 
 function accountView() {
   if (!state.user)
     return `${sectionHeader("TU CUENTA", "Ingresar a Huellas", "Guarda tus datos de manera privada y participa de la comunidad.")}${authPanel()}`;
-  const requests = state.requests.length
-    ? state.requests
+  const allRequests = [
+    ...state.requests.map((request) => ({ ...request, kind: "pet" })),
+    ...state.reportRequests.map((request) => ({
+      ...request,
+      tipo: request.tipoReporte,
+      kind: "report",
+    })),
+  ];
+  const requests = allRequests.length
+    ? allRequests
         .map((request) => {
           const received = request.remitente !== null;
           const person = received
             ? request.remitente?.nombre || "Usuario registrado"
-            : request.destinatario?.nombre || "Responsable de la mascota";
+            : request.destinatario?.nombre ||
+              (request.kind === "report" ? "Quien publicó el aviso" : "Responsable de la mascota");
           const date = request.creadaEn
             ? new Date(request.creadaEn).toLocaleDateString("es-AR")
             : "";
@@ -768,15 +809,26 @@ function accountView() {
               : request.estado === "aceptada"
                 ? "Aceptada"
                 : "Rechazada";
+          const requestLabel =
+            request.kind === "report"
+              ? request.tipo === "en_peligro"
+                ? "Ayuda para un animal en peligro"
+                : "Ayuda para un animal encontrado"
+              : {
+                  adopcion: "Solicitud de adopción",
+                  avistamiento: "Aviso de avistamiento",
+                  consulta: "Consulta sobre una mascota",
+                }[request.tipo] || "Mensaje sobre una mascota";
+          const requestKey = `${request.kind}:${request.id}`;
           const actions =
             received && request.estado === "pendiente"
-              ? `<div class="inbox-actions"><label><input type="checkbox" data-share-contact="${esc(request.id)}"> Compartir email y teléfono al aceptar</label><button class="button button-primary button-small" data-action="respond-contact" data-id="${esc(request.id)}" data-decision="aceptar">Aceptar</button><button class="button button-danger-soft button-small" data-action="respond-contact" data-id="${esc(request.id)}" data-decision="rechazar">Rechazar</button></div>`
+              ? `<div class="inbox-actions"><label><input type="checkbox" data-share-contact="${esc(requestKey)}"> Compartir email y teléfono al aceptar</label><button class="button button-primary button-small" data-action="respond-contact" data-kind="${request.kind}" data-id="${esc(request.id)}" data-decision="aceptar">Aceptar</button><button class="button button-danger-soft button-small" data-action="respond-contact" data-kind="${request.kind}" data-id="${esc(request.id)}" data-decision="rechazar">Rechazar</button></div>`
               : !received && request.estado === "pendiente"
-                ? `<div class="inbox-actions"><button class="button button-danger-soft button-small" data-action="cancel-request" data-id="${esc(request.id)}">Cancelar solicitud</button></div>`
+                ? `<div class="inbox-actions"><button class="button button-danger-soft button-small" data-action="cancel-request" data-kind="${request.kind}" data-id="${esc(request.id)}">Cancelar solicitud</button></div>`
                 : request.estado === "aceptada" && request.compartirContacto
-                  ? `<div class="inbox-actions"><button class="button button-outline button-small" data-action="contact-channels" data-id="${esc(request.id)}">Ver canales autorizados</button></div>`
+                  ? `<div class="inbox-actions"><button class="button button-outline button-small" data-action="contact-channels" data-kind="${request.kind}" data-id="${esc(request.id)}">Ver canales autorizados</button></div>`
                   : "";
-          return `<article class="inbox-card"><div class="inbox-top"><strong>${received ? "Mensaje de" : "Solicitud enviada a"} ${esc(person)}</strong><span>${esc(stateLabel)}${date ? ` · ${esc(date)}` : ""}</span></div><p>${esc(request.mensaje)}</p>${actions}</article>`;
+          return `<article class="inbox-card"><div class="inbox-top"><strong>${received ? "Mensaje de" : "Solicitud enviada a"} ${esc(person)}</strong><span>${esc(stateLabel)}${date ? ` · ${esc(date)}` : ""}</span></div><p class="eyebrow">${esc(requestLabel)}</p><p>${esc(request.mensaje)}</p>${actions}</article>`;
         })
         .join("")
     : emptyState({
@@ -875,6 +927,18 @@ function aboutView() {
             <p>Desde “Mis mascotas”, invitá a una cuenta existente. La otra persona debe aceptar antes de acceder al perfil compartido.</p>
           </details>
           <details class="about-faq-item">
+            <summary>¿Qué diferencia hay entre tránsito, refugio y adopción?</summary>
+            <p>Al registrar una mascota, elegí “En tránsito” si alguien la cuida temporalmente, “En refugio” si vive en una organización y “Busca adopción” si necesita una familia. Tránsito y refugio describen dónde está; adopción publica que busca un hogar.</p>
+          </details>
+          <details class="about-faq-item">
+            <summary>¿Cómo aviso que encontré un animal o que está en peligro?</summary>
+            <p>Toca “Publicar aviso” y elige “Encontrada” o “En peligro”. No necesitas crear un perfil: indica la especie, localidad, un punto público de referencia y qué ayuda necesita.</p>
+          </details>
+          <details class="about-faq-item">
+            <summary>¿Cómo cierro un aviso?</summary>
+            <p>En “Mis mascotas”, abre “Gestionar” y pulsa “Ya volvió” para una mascota perdida. En “Avisos que publicaste”, marca como resuelto un caso encontrado o de peligro cuando el animal ya esté a salvo.</p>
+          </details>
+          <details class="about-faq-item">
             <summary>¿Dónde encuentro la documentación de la API?</summary>
             <p>La <a href="/ayuda">guía técnica de la API</a> incluye las rutas disponibles y ejemplos para probarlas.</p>
           </details>
@@ -945,10 +1009,19 @@ function render(historyMode = "auto") {
 
 // Recarga de resultados públicos y privados después de cambios o acciones.
 async function reloadPublic() {
-  const [pets, places] = await Promise.all([api("/mascotas"), api("/lugares")]);
+  const [pets, places, reports] = await Promise.all([
+    api("/mascotas"),
+    api("/lugares"),
+    api("/reportes"),
+  ]);
   state.pets = pets;
-  state.lost = pets.filter((pet) => pet.estado === "perdida");
-  state.adoptions = pets.filter((pet) => pet.estado === "en_adopcion");
+  state.lost = pets.filter(
+    (pet) => pet.reportePerdida || pet.estado === "perdida",
+  );
+  state.adoptions = pets.filter(
+    (pet) => pet.estado === "en_adopcion" && !pet.reportePerdida,
+  );
+  state.animalReports = reports.filter((report) => report.tipo !== "perdida");
   state.places = places;
   state.allPlaces = places;
 }
@@ -959,18 +1032,24 @@ async function reloadPrivate() {
     state.ownPets = [];
     state.requests = [];
     state.invitations = [];
+    state.myReports = [];
+    state.reportRequests = [];
     return;
   }
-  const [profile, pets, requests, invitations] = await Promise.all([
+  const [profile, pets, requests, invitations, myReports, reportRequests] = await Promise.all([
     api("/usuarios/me"),
     api("/mascotas/propias"),
     api("/contacto/solicitudes"),
     api("/mascotas/invitaciones"),
+    api("/reportes/mios"),
+    api("/contacto/reportes/solicitudes"),
   ]);
   state.user = profile.usuario;
   state.ownPets = pets;
   state.requests = requests;
   state.invitations = invitations;
+  state.myReports = myReports;
+  state.reportRequests = reportRequests;
 }
 
 async function refreshAll() {
@@ -987,6 +1066,8 @@ async function refreshAll() {
       state.ownPets = [];
       state.requests = [];
       state.invitations = [];
+      state.myReports = [];
+      state.reportRequests = [];
       render();
     }
     showNotice(error.message, true);
@@ -997,7 +1078,13 @@ async function refreshAll() {
 // Diálogos de cuenta, edición de mascotas, avisos y servicios.
 function authDialog(mode = "login") {
   const signup = mode === "signup";
-  openModal(`<div class="modal-inner"><p class="modal-kicker">${signup ? "SÚMATE A LA RED" : "QUÉ BUENO VERTE"}</p><h2>${signup ? "Crea tu cuenta" : "Ingresa a Huellas"}</h2><p class="modal-intro">${signup ? "Con una cuenta puedes cuidar tus perfiles, publicar avisos y compartir responsabilidades." : "Inicia sesión para administrar mascotas y mensajes."}</p>
+  const continuingContact = state.pendingAction.startsWith("contact|") || state.pendingAction.startsWith("report-contact|");
+  const intro = continuingContact
+    ? "Inicia sesión para continuar con tu mensaje. Tus datos de contacto no se comparten sin tu autorización."
+    : signup
+      ? "Con una cuenta puedes cuidar tus perfiles, publicar avisos y compartir responsabilidades."
+      : "Inicia sesión para administrar mascotas y mensajes.";
+  openModal(`<div class="modal-inner"><p class="modal-kicker">${signup ? "SÚMATE A LA RED" : "QUÉ BUENO VERTE"}</p><h2>${signup ? "Crea tu cuenta" : "Ingresa a Huellas"}</h2><p class="modal-intro">${intro}</p>
     <form data-form="${signup ? "signup" : "login"}"><div class="form-grid">
       ${signup ? '<div class="field full"><label for="auth-name">Tu nombre</label><input id="auth-name" name="nombre" required autocomplete="name" placeholder="Nombre y apellido"></div>' : ""}
       <div class="field full"><label for="auth-email">Email</label><input id="auth-email" name="email" type="email" required autocomplete="email" placeholder="vos@ejemplo.com"></div>
@@ -1035,10 +1122,11 @@ function petDialog(pet = null) {
       pet.comportamiento?.temperamento ||
       pet.comportamiento?.convivencia),
   );
-  openModal(`<div class="modal-inner"><p class="modal-kicker">${editing ? "ACTUALIZAR EL PERFIL" : "UN NUEVO PERFIL"}</p><h2>${editing ? `Editar a ${esc(pet.nombre)}` : "Cuéntanos sobre tu mascota"}</h2><p class="modal-intro">Solo tú y quienes invites podrán ver el perfil. Tú eliges si publicarlo.</p>
+  openModal(`<div class="modal-inner"><p class="modal-kicker">${editing ? "ACTUALIZAR EL PERFIL" : "UN NUEVO PERFIL"}</p><h2>${editing ? `Editar a ${esc(pet.nombre)}` : "Cuéntanos sobre tu mascota"}</h2><p class="modal-intro">${editing ? "Actualiza los datos del perfil. Para cambiar su situación, usa Gestionar en la ficha." : "Elige la situación actual. Puedes cambiarla después desde Gestionar en la ficha."}</p>
     <form data-form="${editing ? "update-pet" : "create-pet"}" ${editing ? `data-id="${esc(pet.id)}"` : ""}><div class="form-grid">
       <div class="field"><label for="pet-name">Nombre *</label><input id="pet-name" name="nombre" required placeholder="Luna" value="${value("nombre")}"></div>
       <div class="field"><label for="pet-species">Especie *</label><select id="pet-species" name="especie" required><option value="">Elige una</option>${speciesOptions.map((option) => `<option ${isSelected("especie", option)}>${esc(option)}</option>`).join("")}</select></div>
+      ${!editing ? `<div class="field full"><label for="pet-status">Situación actual *</label><select id="pet-status" name="estado" required><option value="registrada">Vive en casa</option><option value="en_transito">Está en tránsito (cuidado temporal)</option><option value="en_refugio">Está en un refugio</option><option value="en_adopcion">Busca adopción</option></select><span class="help-text">Tránsito y refugio describen dónde está; adopción significa que buscas una familia.</span></div>` : ""}
       <div class="field"><label for="pet-breed">Raza</label><input id="pet-breed" name="raza" placeholder="Caniche, mestizo…" value="${value("raza")}"></div>
       <div class="field"><label for="pet-age">Edad aproximada (años)</label><input id="pet-age" name="edad" type="number" min="0" step="1" placeholder="3" value="${value("edad")}"></div>
       <div class="field"><label for="pet-sex">Sexo</label><select id="pet-sex" name="sexo"><option value="">Sin especificar</option><option ${isSelected("sexo", "Hembra")}>Hembra</option><option ${isSelected("sexo", "Macho")}>Macho</option></select></div>
@@ -1060,7 +1148,7 @@ function petDialog(pet = null) {
       </div></details>
       <div class="field full"><label for="pet-description">Descripción</label><textarea id="pet-description" name="descripcion" placeholder="Cuéntanos algo más sobre tu mascota">${value("descripcion")}</textarea></div>
       <div class="field full pet-photo-field"><label for="pet-photos">Fotos de la mascota (opcional)</label><input id="pet-photos" name="fotosArchivos" type="file" accept="image/jpeg,image/png,image/webp" multiple><span class="help-text">JPG, PNG o WebP · hasta 5 fotos de 5 MB cada una.</span>${existingPhotos.length ? `<div class="pet-photo-preview" aria-label="Fotos guardadas">${existingPhotos.map((url, index) => `<img data-photo-url="${esc(url)}" alt="Foto ${index + 1} de ${esc(pet.nombre)}" loading="lazy">`).join("")}</div>` : ""}</div>
-      <div class="field full"><label class="check-row"><input type="checkbox" name="publicar" ${pet?.publicar ? "checked" : ""}><span>Publicar el perfil para que aparezca en búsquedas. Los datos personales y de contacto siguen privados.</span></label></div>
+      <div class="field full"><label class="check-row"><input type="checkbox" name="publicar" ${pet?.publicar ? "checked" : ""}><span>Publicar el perfil para que aparezca en búsquedas. Los datos personales y de contacto siguen privados. Refugio, tránsito y adopción se publican para que la comunidad los encuentre.</span></label></div>
     </div><p class="modal-error" data-error hidden></p><div class="form-footer"><button type="button" class="button button-cream" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">${editing ? "Guardar cambios" : "Guardar perfil"} ${icon("arrowRight")}</button></div></form></div>`);
 }
 
@@ -1072,7 +1160,7 @@ function lossDialog(petId = "") {
       <div class="field"><label for="lost-province">Provincia</label><input id="lost-province" name="provincia" placeholder="Buenos Aires"></div>
       <div class="field"><label for="lost-country">País</label><input id="lost-country" name="pais" placeholder="Argentina"></div>
       <div class="field"><label for="lost-date">¿Cuándo se perdió?</label><input id="lost-date" name="fecha" type="date"></div>
-      <div class="field full"><label for="lost-description">¿Qué pasó? ¿Cómo ayudar?</label><textarea id="lost-description" name="descripcion" placeholder="Última vez que la vieron, señas, recomendaciones…"></textarea></div>
+      <div class="field full"><label for="lost-description">¿Qué pasó? ¿Cómo ayudar? *</label><textarea id="lost-description" name="descripcion" required minlength="10" maxlength="1500" placeholder="Última vez que la vieron, señas, recomendaciones…"></textarea><span class="help-text">Incluye al menos 10 caracteres para que la comunidad pueda reconocerla.</span></div>
     </div><p class="modal-error" data-error hidden></p><div class="form-footer"><button type="button" class="button button-cream" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Publicar aviso ${icon("arrowRight")}</button></div></form></div>`);
 }
 
@@ -1193,38 +1281,77 @@ function petDetailView() {
     <div class="pet-detail-topbar"><button class="icon-button" data-action="back-from-pet" aria-label="Volver">${icon("arrowRight")}</button><strong>Ficha de mascota</strong><button class="favorite-toggle ${state.favorites.has(pet.id) ? "is-saved" : ""}" data-action="toggle-favorite" data-id="${esc(pet.id)}" aria-label="${state.favorites.has(pet.id) ? "Quitar de guardados" : "Guardar mascota"}" aria-pressed="${state.favorites.has(pet.id)}">${icon("heart")}</button></div>
     <div class="pet-detail-photo" aria-label="Foto de ${esc(pet.nombre)}">${coverPhoto}</div>
     ${photos.length > 1 ? `<div class="pet-detail-gallery" aria-label="Más fotos de ${esc(pet.nombre)}">${photos.slice(1).map((url, index) => `<img data-photo-url="${esc(url)}" alt="Foto ${index + 2} de ${esc(pet.nombre)}" loading="lazy">`).join("")}</div>` : ""}
-    <div class="pet-detail-heading"><div><h1>${esc(pet.nombre)}</h1><p>${[pet.raza, pet.sexo, pet.edad !== undefined ? `${pet.edad} ${Number(pet.edad) === 1 ? "año" : "años"}` : "", locationText].filter(Boolean).map(esc).join(" · ")}</p></div><span class="pet-status-label">${esc(statusLabel(pet.estado))}</span></div>
+    <div class="pet-detail-heading"><div><h1>${esc(pet.nombre)}</h1><p>${[pet.raza, pet.sexo, pet.edad !== undefined ? `${pet.edad} ${Number(pet.edad) === 1 ? "año" : "años"}` : "", locationText].filter(Boolean).map(esc).join(" · ")}</p></div><span class="pet-status-label">${esc(statusLabel(pet.reportePerdida ? "perdida" : pet.estado))}</span></div>
     <nav class="pet-detail-tabs" aria-label="Ficha de mascota">${tabs.map(([id, label]) => `<button data-action="select-pet-tab" data-state="${id}" class="${state.petTab === id ? "is-active" : ""}" aria-current="${state.petTab === id ? "page" : "false"}">${label}</button>`).join("")}</nav>
     <section class="pet-detail-content">${tabContent}</section>
-    ${!isMine && state.petTab !== "contacto" ? `<div class="pet-detail-bottom"><button class="button button-primary" data-action="contact" data-id="${esc(pet.id)}">Solicitar contacto</button></div>` : ""}
-    ${!isMine && state.petTab === "contacto" ? `<div class="pet-detail-bottom"><button class="button button-primary" data-action="contact" data-id="${esc(pet.id)}">Solicitar contacto</button></div>` : ""}
+    ${!isMine ? `<div class="pet-detail-bottom"><button class="button button-primary" data-action="contact" data-contact-type="${pet.reportePerdida ? "avistamiento" : pet.estado === "en_adopcion" ? "adopcion" : "consulta"}" data-id="${esc(pet.id)}">${pet.reportePerdida ? "Informar avistamiento" : pet.estado === "en_adopcion" ? "Solicitar adopción" : "Enviar consulta"}</button></div>` : ""}
   </section>`;
 }
 
 function publishView() {
   const draft = state.publishDraft || {};
-  const selectedPetId = draft.mascotaId || state.ownPets[0]?.id || "__new__";
+  const independentReport = ["encontrada", "en_peligro"].includes(
+    state.publishType,
+  );
+  const allowedPets = state.ownPets.filter((pet) => {
+    if (pet.reportePerdida) return false;
+    if (state.publishType === "perdida" && pet.estado === "adoptada")
+      return false;
+    return true;
+  });
+  const blockedPetHelp = state.ownPets.some((pet) =>
+    pet.reportePerdida ||
+    (state.publishType === "perdida" && pet.estado === "adoptada"),
+  )
+    ? state.publishType === "perdida"
+      ? "Las mascotas con un aviso abierto o marcadas como adoptadas no se pueden seleccionar. Cambia una adoptada a mascota de casa desde Gestionar primero."
+      : "Las mascotas con un aviso de pérdida abierto no se pueden seleccionar hasta cerrar ese caso."
+    : "";
+  const requestedPetId = draft.mascotaId || allowedPets[0]?.id || "__new__";
+  const selectedPetId = allowedPets.some((pet) => pet.id === requestedPetId)
+    ? requestedPetId
+    : "__new__";
   const isNew = selectedPetId === "__new__";
-  const selectedPet = state.ownPets.find((pet) => pet.id === selectedPetId);
+  const selectedPet = allowedPets.find((pet) => pet.id === selectedPetId);
   const existingPhoto = photoUrl(selectedPet || {});
   const types = [
     ["perdida", "Perdida"],
+    ["en_adopcion", "En adopción"],
     ["encontrada", "Encontrada"],
-    ["en_adopcion", "Adopción"],
+    ["en_peligro", "En peligro"],
   ];
-  const localityLabel =
-    state.publishType === "perdida" ? "¿Dónde se perdió? *" : "Localidad";
-  const publishButton =
+  const heading =
     state.publishType === "perdida"
-      ? "Publicar aviso"
-      : state.publishType === "encontrada"
-        ? "Publicar mascota encontrada"
-        : "Publicar en adopción";
+      ? "Publicar aviso de pérdida"
+      : state.publishType === "en_adopcion"
+        ? "Ofrecer una mascota en adopción"
+        : state.publishType === "en_peligro"
+          ? "Avisar que un animal está en peligro"
+          : "Avisar que encontraste un animal";
+  const intro = independentReport
+    ? "No hace falta tener un perfil previo. Describe la situación y una zona general para que la comunidad pueda ayudar."
+    : state.publishType === "perdida"
+      ? "Elige una mascota de tu perfil o regístrala ahora. La ubicación exacta no se mostrará públicamente."
+      : "Elige una mascota de tu perfil o regístrala ahora. El perfil aparecerá en la sección de adopción.";
+  const publishButton = {
+    perdida: "Publicar aviso de pérdida",
+    en_adopcion: "Publicar en adopción",
+    encontrada: "Publicar aviso de encontrada",
+    en_peligro: "Publicar aviso de riesgo",
+  }[state.publishType];
   return `<section class="publish-page">
-    <div class="publish-heading"><div><h1>Publicar un aviso</h1><p>Compartí la información sobre tu mascota.</p></div><button class="button button-cream publish-back" data-action="back-from-publish">Volver</button></div>
+    <div class="publish-heading"><div><h1>${heading}</h1><p>${intro}</p></div><button class="button button-cream publish-back" data-action="back-from-publish">Volver</button></div>
     <form class="publish-form" data-form="publish-notice" data-created-pet-id="${esc(draft.createdPetId || "")}">
       <nav class="publish-tabs" aria-label="Tipo de aviso">${types.map(([value, label]) => `<button type="button" data-action="select-publish-type" data-state="${value}" class="${state.publishType === value ? "is-active" : ""}" aria-pressed="${state.publishType === value}">${label}</button>`).join("")}</nav>
-      <div class="publish-form-layout">
+      ${independentReport ? `<div class="publish-fields report-publish-fields" data-report-only>
+        <div class="field"><label for="publish-species">Especie *</label><select id="publish-species" name="especie" required><option value="">Elige una</option>${["Perro", "Gato", "Ave", "Conejo", "Tortuga", "Otra"].map((species) => `<option ${draft.especie === species ? "selected" : ""}>${species}</option>`).join("")}</select></div>
+        <div class="field"><label for="publish-city">Localidad o zona *</label><input id="publish-city" name="localidad" required maxlength="120" value="${esc(draft.localidad || "")}" placeholder="Barrio o ciudad"></div>
+        <div class="field"><label for="publish-province">Provincia</label><input id="publish-province" name="provincia" maxlength="120" value="${esc(draft.provincia || "")}" placeholder="Provincia"></div>
+        <div class="field"><label for="publish-country">País</label><input id="publish-country" name="pais" maxlength="120" value="${esc(draft.pais || "")}" placeholder="País"></div>
+        <div class="field full"><label for="publish-reference">Punto de referencia</label><input id="publish-reference" name="referenciaUbicacion" maxlength="240" value="${esc(draft.referenciaUbicacion || "")}" placeholder="Cerca de una plaza, una esquina…"><span class="help-text">No pongas una dirección privada. Usa un lugar público cercano.</span></div>
+        <div class="field"><label for="publish-date">¿Cuándo lo viste?</label><input id="publish-date" name="fechaHecho" type="date" value="${esc(draft.fechaHecho || "")}"></div>
+        <div class="field full"><label for="publish-description">¿Qué sucede y cómo pueden ayudar? *</label><textarea id="publish-description" name="descripcion" required minlength="10" maxlength="1500" placeholder="Describe su aspecto, comportamiento y qué ayuda necesita">${esc(draft.descripcion || "")}</textarea><span class="help-text">Mínimo 10 caracteres. No publiques información personal.</span></div>
+      </div>` : `<div class="publish-form-layout">
           <div class="publish-photo-slot">
             ${existingPhoto ? `<img data-photo-url="${esc(existingPhoto)}" alt="Foto de ${esc(selectedPet.nombre)}" loading="lazy">` : `<div class="photo-slot-mark">${icon("plus")}</div>`}
             <label for="publish-photos">Agregar fotos de la mascota</label>
@@ -1232,33 +1359,62 @@ function publishView() {
             <span>Opcional · JPG, PNG o WebP · hasta 5 fotos de 5 MB cada una.</span>
           </div>
         <div class="publish-fields">
-          <div class="field full"><label for="publish-pet">Mascota</label><select id="publish-pet" name="mascotaId">${state.ownPets.map((pet) => `<option value="${esc(pet.id)}" ${selectedPetId === pet.id ? "selected" : ""}>${esc(pet.nombre)} · ${esc(pet.especie)}</option>`).join("")}<option value="__new__" ${isNew ? "selected" : ""}>Registrar una mascota nueva</option></select></div>
+          <div class="field full"><label for="publish-pet">Mascota</label><select id="publish-pet" name="mascotaId">${allowedPets.map((pet) => `<option value="${esc(pet.id)}" ${selectedPetId === pet.id ? "selected" : ""}>${esc(pet.nombre)} · ${esc(pet.especie)}</option>`).join("")}<option value="__new__" ${isNew ? "selected" : ""}>Registrar una mascota nueva</option></select>${blockedPetHelp ? `<span class="help-text">${blockedPetHelp}</span>` : ""}</div>
           <div class="publish-new-pet-fields" data-new-pet-fields ${isNew ? "" : "hidden"}>
             <div class="field"><label for="publish-name">Nombre</label><input id="publish-name" name="nombre" value="${esc(draft.nombre || "")}" placeholder="Si no tiene, puedes dejarlo vacío"></div>
             <div class="field"><label for="publish-species">Especie *</label><select id="publish-species" name="especie" ${isNew ? "required" : ""}><option value="">Elige una</option>${["Perro", "Gato", "Ave", "Conejo", "Tortuga", "Otra"].map((species) => `<option ${draft.especie === species ? "selected" : ""}>${species}</option>`).join("")}</select></div>
             <div class="field"><label for="publish-breed">Raza</label><input id="publish-breed" name="raza" value="${esc(draft.raza || "")}" placeholder="Opcional"></div>
             <div class="field"><label for="publish-age">Edad aproximada</label><input id="publish-age" name="edad" type="number" min="0" step="1" value="${esc(draft.edad || "")}" placeholder="Años"></div>
           </div>
-          <div class="field"><label for="publish-city">${localityLabel}</label><input id="publish-city" name="localidad" value="${esc(draft.localidad || "")}" ${state.publishType === "perdida" ? "required" : ""} placeholder="Barrio o ciudad"></div>
-          <div class="field"><label for="publish-country">País</label><input id="publish-country" name="pais" value="${esc(draft.pais || "")}" placeholder="País"></div>
+          <div class="field"><label for="publish-city">${state.publishType === "perdida" ? "¿Dónde se perdió? *" : "Localidad"}</label><input id="publish-city" name="localidad" required maxlength="120" value="${esc(draft.localidad || "")}" placeholder="Barrio o ciudad"></div>
+          <div class="field"><label for="publish-province">Provincia</label><input id="publish-province" name="provincia" maxlength="120" value="${esc(draft.provincia || "")}" placeholder="Provincia"></div>
+          <div class="field"><label for="publish-country">País</label><input id="publish-country" name="pais" maxlength="120" value="${esc(draft.pais || "")}" placeholder="País"></div>
           ${state.publishType === "perdida" ? `<div class="field"><label for="publish-date">Fecha en que se perdió</label><input id="publish-date" name="fecha" type="date" value="${esc(draft.fecha || "")}"></div>` : ""}
-          <div class="field full"><label for="publish-description">Descripción y señas particulares</label><textarea id="publish-description" name="descripcion" placeholder="Color, collar, última vez que la vieron y cómo ayudar">${esc(draft.descripcion || "")}</textarea></div>
+          <div class="field full"><label for="publish-description">${state.publishType === "perdida" ? "Descripción y señas particulares *" : "Descripción para la familia que la adopte *"}</label><textarea id="publish-description" name="descripcion" required minlength="10" maxlength="1500" placeholder="${state.publishType === "perdida" ? "Color, collar, última vez que la vieron y cómo ayudar" : "Carácter, cuidados y hogar que necesita"}">${esc(draft.descripcion || "")}</textarea></div>
         </div>
-      </div>
+      </div>`}
       <p class="modal-error publish-error" data-error hidden></p>
       <div class="publish-submit-row"><button class="button button-primary" type="submit">${publishButton}</button></div>
     </form>
   </section>`;
 }
 
-function contactDialog(petId) {
+function contactDialog(petId, contactType = "consulta") {
   const pet =
     state.pets.find((item) => item.id === petId) ||
     state.lost.find((item) => item.id === petId) ||
     state.adoptions.find((item) => item.id === petId);
-  if (!state.user) return authDialog("login");
-  openModal(`<div class="modal-inner"><p class="modal-kicker">MENSAJE PRIVADO</p><h2>Escríbele a ${esc(pet?.responsable?.nombre || "la persona responsable")}</h2><p class="modal-intro">Tu primer mensaje llega dentro de Huellas. Email y teléfono no se comparten sin permiso.</p>
-    <form data-form="contact" data-id="${esc(petId)}"><div class="field"><label for="contact-message">Tu mensaje</label><textarea id="contact-message" name="mensaje" required minlength="10" maxlength="1000" placeholder="Hola, vi el aviso y quisiera ayudar…"></textarea><span class="help-text">Cuenta brevemente cómo puedes ayudar (mínimo 10 caracteres).</span></div><p class="modal-error" data-error hidden></p><div class="form-footer"><button type="button" class="button button-cream" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Enviar mensaje ${icon("arrowRight")}</button></div></form></div>`);
+  if (!state.user) {
+    state.pendingAction = `contact|${contactType}|${petId}`;
+    return authDialog("login");
+  }
+  const title =
+    contactType === "adopcion"
+      ? `Solicitar la adopción de ${pet?.nombre || "esta mascota"}`
+      : contactType === "avistamiento"
+        ? `Informar un avistamiento de ${pet?.nombre || "esta mascota"}`
+        : `Escríbele a ${pet?.responsable?.nombre || "la persona responsable"}`;
+  const helpText =
+    contactType === "adopcion"
+      ? "Cuéntale por qué te interesa adoptarla y qué hogar puedes ofrecerle."
+      : contactType === "avistamiento"
+        ? "Describe dónde y cuándo la viste. No compartas una dirección privada."
+        : "Tu primer mensaje llega dentro de Huellas. Email y teléfono no se comparten sin permiso.";
+  openModal(`<div class="modal-inner"><p class="modal-kicker">MENSAJE PRIVADO</p><h2>${esc(title)}</h2><p class="modal-intro">${esc(helpText)}</p>
+    <form data-form="contact" data-id="${esc(petId)}" data-contact-type="${contactType}"><div class="field"><label for="contact-message">Tu mensaje</label><textarea id="contact-message" name="mensaje" required minlength="10" maxlength="1000" placeholder="Escribe aquí tu mensaje…"></textarea><span class="help-text">Entre 10 y 1000 caracteres.</span></div><p class="modal-error" data-error hidden></p><div class="form-footer"><button type="button" class="button button-cream" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Enviar ${contactType === "adopcion" ? "solicitud" : contactType === "avistamiento" ? "avistamiento" : "mensaje"} ${icon("arrowRight")}</button></div></form></div>`);
+}
+
+function reportContactDialog(reportId) {
+  const report = [...state.animalReports, ...state.myReports].find(
+    (item) => String(item.id) === String(reportId),
+  );
+  if (!state.user) {
+    state.pendingAction = `report-contact|${reportId}`;
+    return authDialog("login");
+  }
+  if (!report) return showNotice("No encontré ese aviso. Actualiza la página e inténtalo otra vez.", true);
+  const title = report.tipo === "en_peligro" ? "Ofrecer ayuda para un animal en peligro" : "Ofrecer ayuda para un animal encontrado";
+  openModal(`<div class="modal-inner"><p class="modal-kicker">AYUDA A LA COMUNIDAD</p><h2>${title}</h2><p class="modal-intro">El mensaje llegará a quien publicó el aviso. Su email y teléfono seguirán privados hasta que autorice compartirlos.</p><form data-form="report-contact" data-id="${esc(report.id)}"><div class="field"><label for="report-contact-message">¿Cómo puedes ayudar? *</label><textarea id="report-contact-message" name="mensaje" required minlength="10" maxlength="1000" placeholder="Cuéntale qué ayuda puedes ofrecer…"></textarea><span class="help-text">Entre 10 y 1000 caracteres.</span></div><p class="modal-error" data-error hidden></p><div class="form-footer"><button type="button" class="button button-cream" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Enviar oferta de ayuda ${icon("arrowRight")}</button></div></form></div>`);
 }
 
 function serviceDialog(place = null) {
@@ -1499,6 +1655,7 @@ async function handleSubmit(form) {
   if (submitButton) submitButton.disabled = true;
   try {
     if (type === "login" || type === "signup") {
+      const pendingAction = state.pendingAction;
       const body = formJson(form);
       const result = await api(
         type === "signup" ? "/usuarios" : "/usuarios/login",
@@ -1519,23 +1676,65 @@ async function handleSubmit(form) {
           : "Sesión iniciada. ¡Qué bueno tenerte de vuelta!",
       );
       render();
+      if (pendingAction.startsWith("contact|")) {
+        const [, contactType, petId] = pendingAction.split("|");
+        contactDialog(petId, contactType);
+      } else if (pendingAction.startsWith("report-contact|")) {
+        reportContactDialog(pendingAction.split("|")[1]);
+      }
       return;
     }
     if (type === "publish-notice") {
       const body = formJson(form);
       delete body.fotosArchivos;
+      const publishType = state.publishType;
+      if (["encontrada", "en_peligro"].includes(publishType)) {
+        const report = {
+          tipo: publishType,
+          especie: body.especie,
+          descripcion: body.descripcion,
+          localidad: body.localidad,
+          provincia: body.provincia || "",
+          pais: body.pais || "",
+          referenciaUbicacion: body.referenciaUbicacion || "",
+        };
+        if (body.fechaHecho) {
+          report.fechaHecho = new Date(
+            `${body.fechaHecho}T12:00:00`,
+          ).toISOString();
+        }
+        await api("/reportes", {
+          method: "POST",
+          body: JSON.stringify(report),
+        });
+        if (!(await refreshAll())) return;
+        state.view = "perdidas";
+        state.publishDraft = {};
+        state.publishPhotoFiles = [];
+        state.publishPhotosUploaded = [];
+        render();
+        showNotice(
+          publishType === "en_peligro"
+            ? "El aviso de animal en peligro ya está publicado."
+            : "El aviso de animal encontrado ya está publicado.",
+        );
+        return;
+      }
       let id =
         body.mascotaId === "__new__"
           ? form.dataset.createdPetId
           : body.mascotaId;
       validarCargaFotos(form, id || null);
+      let createdProfile = false;
       if (!id || id === "__new__") {
         const profile = {
           nombre: body.nombre?.trim() || "Sin nombre",
           especie: body.especie,
           publicar: true,
+          estado: publishType === "en_adopcion" ? "en_adopcion" : "registrada",
           ubicacion: { localidad: body.localidad || "", pais: body.pais || "" },
         };
+        if (body.provincia?.trim()) profile.ubicacion.provincia = body.provincia.trim();
         if (body.raza?.trim()) profile.raza = body.raza.trim();
         if (body.edad !== "") profile.edad = Number(body.edad);
         const created = await api("/mascotas", {
@@ -1543,14 +1742,16 @@ async function handleSubmit(form) {
           body: JSON.stringify(profile),
         });
         id = created.id;
+        createdProfile = true;
         state.ownPets.unshift(created);
         form.dataset.createdPetId = id;
         state.publishDraft = { ...body, mascotaId: id, createdPetId: id };
       }
       await subirFotosMascota(id, form);
-      if (state.publishType === "perdida") {
+      if (publishType === "perdida") {
         const report = {
           localidad: body.localidad,
+          provincia: body.provincia || "",
           pais: body.pais,
           descripcion: body.descripcion,
         };
@@ -1560,32 +1761,22 @@ async function handleSubmit(form) {
           method: "POST",
           body: JSON.stringify(report),
         });
-      } else {
-        const status =
-          state.publishType === "en_adopcion" ? "en_adopcion" : "encontrada";
+      } else if (!createdProfile) {
         await api(`/mascotas/${encodeURIComponent(id)}/estado`, {
           method: "PATCH",
-          body: JSON.stringify({ estado: status }),
+          body: JSON.stringify({ estado: "en_adopcion" }),
         });
       }
       if (!(await refreshAll())) return;
-      if (state.publishType === "perdida") state.view = "perdidas";
-      else if (state.publishType === "en_adopcion") state.view = "adopcion";
-      else {
-        state.view = "buscar";
-        state.searchResults = null;
-        state.searchFilters.buscar = {};
-      }
+      state.view = publishType === "perdida" ? "perdidas" : "adopcion";
       state.publishDraft = {};
       state.publishPhotoFiles = [];
       state.publishPhotosUploaded = [];
       render();
       showNotice(
-        state.publishType === "perdida"
+        publishType === "perdida"
           ? "El aviso de pérdida ya está publicado."
-          : state.publishType === "en_adopcion"
-            ? "El perfil ya aparece en adopción."
-            : "El aviso de mascota encontrada ya está publicado.",
+          : "El perfil ya aparece en adopción.",
       );
       return;
     }
@@ -1651,7 +1842,10 @@ async function handleSubmit(form) {
         comportamiento,
         senasParticulares: body.senasParticulares,
         descripcion: body.descripcion,
-        publicar: form.elements.publicar.checked,
+        estado: type === "create-pet" ? body.estado || "registrada" : undefined,
+        publicar:
+          form.elements.publicar.checked ||
+          ["en_adopcion", "en_refugio", "en_transito"].includes(body.estado),
       };
       Object.keys(result).forEach((key) => {
         if (result[key] === undefined) delete result[key];
@@ -1685,7 +1879,9 @@ async function handleSubmit(form) {
       render();
       showNotice(
         type === "create-pet"
-          ? "Perfil guardado. Puedes agregar más datos o publicar un aviso cuando quieras."
+          ? mascotaGuardada.publicar
+            ? `Perfil registrado como ${statusLabel(mascotaGuardada.estado)} y visible para la comunidad.`
+            : "Perfil guardado de forma privada. Puedes publicarlo cuando quieras."
           : "Perfil actualizado.",
       );
       return;
@@ -1715,6 +1911,7 @@ async function handleSubmit(form) {
         method: "POST",
         body: JSON.stringify({
           mascotaId: form.dataset.id,
+          tipo: form.dataset.contactType || "consulta",
           mensaje: formJson(form).mensaje,
         }),
       });
@@ -1725,6 +1922,21 @@ async function handleSubmit(form) {
       showNotice(
         "Mensaje enviado. El responsable lo recibirá en su bandeja privada.",
       );
+      return;
+    }
+    if (type === "report-contact") {
+      await api("/contacto/reportes/solicitudes", {
+        method: "POST",
+        body: JSON.stringify({
+          reporteId: form.dataset.id,
+          mensaje: formJson(form).mensaje,
+        }),
+      });
+      closeModal();
+      await reloadPrivate();
+      state.view = "cuenta";
+      render();
+      showNotice("Tu oferta de ayuda se envió a la persona que publicó el aviso.");
       return;
     }
     if (type === "create-service" || type === "update-service") {
@@ -1837,14 +2049,27 @@ async function handleSubmit(form) {
         if (value !== undefined && String(value).trim() !== "")
           params.set(field, String(value).trim());
       });
-      const pets = await api(`/mascotas${params.size ? `?${params}` : ""}`);
-      state.searchFilters[kind] = body;
-      if (kind === "perdidas") state.lost = pets;
-      else if (kind === "adopcion") state.adoptions = pets;
-      else {
-        state.searchResults = pets;
-        state.view = "buscar";
+      if (kind === "perdidas") {
+        const reportParams = new URLSearchParams();
+        ["especie", "localidad", "pais"].forEach((field) => {
+          if (body[field]?.trim()) reportParams.set(field, body[field].trim());
+        });
+        const [pets, reports] = await Promise.all([
+          api(`/mascotas${params.size ? `?${params}` : ""}`),
+          api(`/reportes${reportParams.size ? `?${reportParams}` : ""}`),
+        ]);
+        state.lost = pets;
+        state.animalReports = reports.filter((report) => report.tipo !== "perdida");
+      } else {
+        const pets = await api(`/mascotas${params.size ? `?${params}` : ""}`);
+        if (kind === "adopcion") {
+          state.adoptions = pets.filter((pet) => !pet.reportePerdida);
+        } else {
+          state.searchResults = pets;
+          state.view = "buscar";
+        }
       }
+      state.searchFilters[kind] = body;
       render();
       return;
     }
@@ -1906,6 +2131,8 @@ async function handleSubmit(form) {
       state.ownPets = [];
       state.requests = [];
       state.invitations = [];
+      state.myReports = [];
+      state.reportRequests = [];
       state.view = "inicio";
       closeModal();
       render();
@@ -2064,7 +2291,11 @@ async function handleAction(action, element) {
   if (action === "report-loss") return lossDialog(id);
   if (action === "contact") {
     if (modal.open) closeModal();
-    return contactDialog(id);
+    return contactDialog(id, element.dataset.contactType || "consulta");
+  }
+  if (action === "contact-report") {
+    if (modal.open) closeModal();
+    return reportContactDialog(id);
   }
   if (action === "add-service") {
     if (!state.user) return authDialog("login");
@@ -2091,6 +2322,8 @@ async function handleAction(action, element) {
     state.ownPets = [];
     state.requests = [];
     state.invitations = [];
+    state.myReports = [];
+    state.reportRequests = [];
     state.view = "inicio";
     render();
     showNotice("Sesión cerrada. Tus perfiles siguen guardados.");
@@ -2112,17 +2345,42 @@ async function handleAction(action, element) {
     return;
   }
   if (action === "resolve-lost") {
+    const pet = state.ownPets.find((item) => item.id === id);
+    const reportId = pet?.reportePerdida?.reporteId;
+    if (!reportId) {
+      showNotice("No encontré el identificador del aviso. Recarga la página y vuelve a intentarlo.", true);
+      return;
+    }
     try {
-      await api(`/mascotas/${encodeURIComponent(id)}/estado`, {
+      await api(`/reportes/${encodeURIComponent(reportId)}/estado`, {
         method: "PATCH",
-        body: JSON.stringify({ estado: "encontrada" }),
+        body: JSON.stringify({ estado: "resuelto" }),
       });
       if (!(await refreshAll())) return;
       state.view = "mias";
       render();
-      showNotice(
-        "La mascota figura como encontrada. Gracias por actualizar el aviso.",
-      );
+      showNotice("El aviso se marcó como resuelto. Gracias por actualizar el caso.");
+    } catch (error) {
+      showNotice(error.message, true);
+    }
+    return;
+  }
+  if (action === "resolve-report" || action === "cancel-report") {
+    const reportId = Number(id);
+    const finalState = action === "resolve-report" ? "resuelto" : "cancelado";
+    if (
+      finalState === "cancelado" &&
+      !window.confirm("¿Cerrar este aviso sin marcarlo como resuelto?")
+    ) return;
+    try {
+      await api(`/reportes/${encodeURIComponent(reportId)}/estado`, {
+        method: "PATCH",
+        body: JSON.stringify({ estado: finalState }),
+      });
+      if (!(await refreshAll())) return;
+      state.view = "mias";
+      render();
+      showNotice(finalState === "resuelto" ? "El aviso se marcó como resuelto." : "El aviso se cerró.");
     } catch (error) {
       showNotice(error.message, true);
     }
@@ -2146,7 +2404,11 @@ async function handleAction(action, element) {
       if (!(await refreshAll())) return;
       state.view = "mias";
       render();
-      showNotice("El estado de la mascota fue actualizado.");
+      showNotice(
+        element.dataset.state === "adoptada"
+          ? "Mascota marcada como adoptada; su perfil dejó de aparecer públicamente."
+          : `Situación actualizada: ${statusLabel(element.dataset.state)}.`,
+      );
     } catch (error) {
       showNotice(error.message, true);
     }
@@ -2167,13 +2429,15 @@ async function handleAction(action, element) {
     return;
   }
   if (action === "respond-contact") {
+    const kind = element.dataset.kind === "report" ? "report" : "pet";
+    const requestBase = kind === "report" ? "/contacto/reportes/solicitudes" : "/contacto/solicitudes";
     const checkbox = document.querySelector(
-      `[data-share-contact="${CSS.escape(id)}"]`,
+      `[data-share-contact="${CSS.escape(`${kind}:${id}`)}"]`,
     );
     const compartirContacto =
       element.dataset.decision === "aceptar" && Boolean(checkbox?.checked);
     try {
-      await api(`/contacto/solicitudes/${encodeURIComponent(id)}`, {
+      await api(`${requestBase}/${encodeURIComponent(id)}`, {
         method: "PATCH",
         body: JSON.stringify({
           decision: element.dataset.decision,
@@ -2193,7 +2457,9 @@ async function handleAction(action, element) {
     return;
   }
   if (action === "cancel-request") {
-    const request = state.requests.find((item) => String(item.id) === id);
+    const kind = element.dataset.kind === "report" ? "report" : "pet";
+    const request = (kind === "report" ? state.reportRequests : state.requests).find((item) => String(item.id) === id);
+    const requestBase = kind === "report" ? "/contacto/reportes/solicitudes" : "/contacto/solicitudes";
     if (
       !request ||
       request.remitente !== null ||
@@ -2202,7 +2468,7 @@ async function handleAction(action, element) {
     )
       return;
     try {
-      await api(`/contacto/solicitudes/${encodeURIComponent(id)}`, {
+      await api(`${requestBase}/${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
       await reloadPrivate();
@@ -2214,9 +2480,10 @@ async function handleAction(action, element) {
     return;
   }
   if (action === "contact-channels") {
+    const requestBase = element.dataset.kind === "report" ? "/contacto/reportes/solicitudes" : "/contacto/solicitudes";
     try {
       const channels = await api(
-        `/contacto/solicitudes/${encodeURIComponent(id)}/contacto`,
+        `${requestBase}/${encodeURIComponent(id)}/contacto`,
       );
       openModal(
         `<div class="modal-inner"><p class="modal-kicker">CANALES AUTORIZADOS</p><h2>Contacto compartido</h2><p class="modal-intro">La persona responsable permitió compartir estos datos para esta solicitud.</p><div class="profile-details"><div class="profile-detail"><span>Email</span><strong>${esc(channels.email)}</strong></div><div class="profile-detail"><span>Teléfono</span><strong>${esc(channels.telefono || "No informado")}</strong></div></div><div class="form-footer"><button class="button button-primary" data-action="close-modal">Listo</button></div></div>`,
@@ -2257,6 +2524,14 @@ document.addEventListener("submit", async (event) => {
 });
 
 document.addEventListener("change", (event) => {
+  const petForm = event.target.closest('form[data-form="create-pet"]');
+  if (petForm && event.target.name === "estado") {
+    const publicState = ["en_adopcion", "en_refugio", "en_transito"].includes(
+      event.target.value,
+    );
+    petForm.elements.publicar.disabled = publicState;
+    if (publicState) petForm.elements.publicar.checked = true;
+  }
   const form = event.target.closest('form[data-form="publish-notice"]');
   if (!form || event.target.name !== "mascotaId") return;
   const isNew = event.target.value === "__new__";
@@ -2288,6 +2563,8 @@ async function start() {
           state.ownPets = [];
           state.requests = [];
           state.invitations = [];
+          state.myReports = [];
+          state.reportRequests = [];
         } else showNotice(error.message, true);
       }
     }

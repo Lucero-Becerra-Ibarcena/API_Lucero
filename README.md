@@ -39,6 +39,7 @@ frontend/
     css/
       styles.css           Variables, colores y componentes visuales
       layout.css           Distribución y adaptación de pantallas
+      theme.css            Ajustes de componentes sobre la base visual
     js/
       app.js               Navegación, vistas, formularios y acciones
       api.js               Solicitudes HTTP y sesión local
@@ -51,6 +52,8 @@ index.js                   Entrada del paquete para importar la aplicación Expr
 ```
 
 `backend/src/index/api.js` es el índice central de rutas: para sumar un área nueva, se crea su módulo bajo `backend/src/modules/` y se registra allí. La interfaz se sirve directamente desde `frontend/src/`, sin un proceso de compilación.
+
+Las hojas de estilo se cargan en orden `styles.css`, `layout.css` y `theme.css`. La última compacta la portada, completa componentes nuevos (fichas sin foto, menú de gestión) y ajusta la legibilidad del texto más chico sin reescribir la base.
 
 ## Pantallas
 
