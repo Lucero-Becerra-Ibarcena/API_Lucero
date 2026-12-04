@@ -4,7 +4,9 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
 // Abre SQLite, crea el esquema y ofrece consultas reutilizables para la API.
-const dataDirectory = fileURLToPath(new URL("../../../data/", import.meta.url));
+const dataDirectory = resolve(
+  process.env.DATA_DIR || fileURLToPath(new URL("../../../data/", import.meta.url)),
+);
 const archivo =
   process.env.SQLITE_PATH || resolve(dataDirectory, "red-mascotas.sqlite");
 mkdirSync(dirname(archivo), { recursive: true });
@@ -37,6 +39,14 @@ db.exec(`
     creado_en TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS sesiones_usuario_idx ON sesiones(usuario_id);
+
+  -- Favoritos asociados a la cuenta para que aparezcan en todos sus dispositivos.
+  CREATE TABLE IF NOT EXISTS favoritos_usuario (
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    mascota_id TEXT NOT NULL,
+    creado_en TEXT NOT NULL,
+    PRIMARY KEY (usuario_id, mascota_id)
+  );
 
   -- Responsables principales y compartidos por mascota.
   CREATE TABLE IF NOT EXISTS responsables_mascota (

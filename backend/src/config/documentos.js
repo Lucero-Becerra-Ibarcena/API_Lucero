@@ -1,10 +1,14 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Persiste perfiles flexibles de mascotas en una colección JSON local.
-const archivo = fileURLToPath(
-  new URL("../../../data/mascotas-documentos.json", import.meta.url),
+// Persiste perfiles flexibles junto al resto de los datos durables del servidor.
+const dataDirectory = resolve(
+  process.env.DATA_DIR || fileURLToPath(new URL("../../../data/", import.meta.url)),
+);
+const archivo = resolve(
+  process.env.DOCUMENTS_PATH || resolve(dataDirectory, "mascotas-documentos.json"),
 );
 let documentos = [];
 let colaEscritura = Promise.resolve();
@@ -51,6 +55,7 @@ async function persistir() {
   colaEscritura = colaEscritura
     .catch(() => {})
     .then(async () => {
+      await mkdir(dirname(archivo), { recursive: true });
       await writeFile(temporal, contenido, "utf8");
       await rename(temporal, archivo);
     });

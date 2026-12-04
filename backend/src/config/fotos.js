@@ -3,9 +3,12 @@ import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Archivos de imagen locales, separados de los datos JSON de las mascotas.
-const directorioFotos = fileURLToPath(
-  new URL("../../../data/uploads/mascotas/", import.meta.url),
+// Archivos de imagen en el almacenamiento durable configurado para el servidor.
+const dataDirectory = resolve(
+  process.env.DATA_DIR || fileURLToPath(new URL("../../../data/", import.meta.url)),
+);
+const directorioFotos = resolve(
+  process.env.PHOTOS_DIR || resolve(dataDirectory, "uploads", "mascotas"),
 );
 
 export const extensionesFoto = new Map([

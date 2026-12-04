@@ -129,8 +129,13 @@ export function petCard(
       <button class="button button-danger-soft button-delete button-small" data-action="delete-pet" data-id="${esc(pet.id)}">Eliminar perfil</button>
     </div>
   </details>`;
+  const demoTargetView = visibleState === "en_adopcion" ? "adopcion" : "perdidas";
+  const demoTargetPath = demoTargetView === "adopcion" ? "/app/adopcion" : "/app/avisos";
+  const demoTargetLabel = demoTargetView === "adopcion" ? "Ver adopciones" : "Ver avisos";
   const action = demo
-    ? ""
+    ? compact
+      ? `<a class="compact-pet-open" href="${demoTargetPath}" data-view="${demoTargetView}">${demoTargetLabel} ${icon("arrowRight")}</a>`
+      : ""
     : compact
       ? `<button class="compact-pet-open" data-action="view-pet" data-id="${esc(pet.id)}">Ver ficha ${icon("arrowRight")}</button>`
       : mine
@@ -140,8 +145,14 @@ export function petCard(
         ${management}
       </div>`
         : publicActions;
+  const cardLink = compact
+    ? demo
+      ? `<a class="pet-card-link" href="${demoTargetPath}" data-view="${demoTargetView}" aria-label="${demoTargetLabel} para ${esc(pet.nombre)}"></a>`
+      : `<a class="pet-card-link" href="/app/mascotas/${encodeURIComponent(pet.id)}" data-card-pet-id="${esc(pet.id)}" aria-label="Ver la ficha de ${esc(pet.nombre)}"></a>`
+    : "";
 
   return `<article class="pet-card ${mine ? "pet-card-mine" : ""} ${demo ? "pet-card-demo" : ""} ${compact ? "pet-card-compact" : ""}">
+    ${cardLink}
     <div class="pet-card-media ${visibleState === "perdida" ? "media-lost" : visibleState === "en_adopcion" ? "media-adoption" : "media-general"}">
       ${imageContent}
       ${favoriteAction}

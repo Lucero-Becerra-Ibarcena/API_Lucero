@@ -936,6 +936,9 @@ router.delete("/:id", autenticacionRequerida, async (req, res) => {
   db.prepare("DELETE FROM solicitudes_contacto WHERE mascota_id = ?").run(
     mascota.id,
   );
+  db.prepare("DELETE FROM favoritos_usuario WHERE mascota_id = ?").run(
+    mascota.id,
+  );
   const fecha = ahora();
   db.prepare(
     `UPDATE reportes_animales

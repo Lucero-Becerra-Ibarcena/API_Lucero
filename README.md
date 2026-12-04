@@ -12,7 +12,7 @@ npm install
 npm start
 ```
 
-Abre <http://localhost:3000>. Puedes cambiar el puerto con la variable de entorno `PORT` y la ubicación de SQLite con `SQLITE_PATH`.
+Abre <http://localhost:3000>. Puedes cambiar el puerto con `PORT` y el directorio persistente de datos con `DATA_DIR`. `SQLITE_PATH`, `DOCUMENTS_PATH` y `PHOTOS_DIR` permiten configurar cada almacén por separado.
 
 ## Estructura
 
@@ -46,7 +46,6 @@ frontend/
       ui.js                Tarjetas y elementos reutilizables
       icons.js             Catálogo de iconos SVG
 data/                      Almacenes locales (ignorados por Git)
-legacy/                    Código y datos de la primera versión, solo referencia
 postman/                   Ajustes del espacio de trabajo de Postman
 index.js                   Entrada del paquete para importar la aplicación Express
 ```
@@ -74,12 +73,17 @@ Las rutas `/app/...` cargan la misma aplicación y conservan la pantalla al abri
 
 ## Datos
 
-- `data/red-mascotas.sqlite`: usuarios, sesiones, responsables, solicitudes de contacto y lugares.
+- `data/red-mascotas.sqlite`: cuentas, sesiones, favoritos, responsables, solicitudes, avisos, lugares y reseñas.
 - `data/mascotas-documentos.json`: perfiles flexibles de mascotas; se crea al guardar el primer perfil.
 - `data/uploads/mascotas/`: fotos cargadas por responsables; se crea al subir la primera imagen.
-- `legacy/mascotas.json`: datos de muestra de la primera versión; no se importan automáticamente.
 
-La base de datos, los perfiles locales y las fotos cargadas se excluyen de Git. SQLite funciona con el módulo incluido en Node; no hace falta instalar un servidor de base de datos.
+La base de datos, los perfiles locales y las fotos cargadas se excluyen de Git. En desarrollo se guardan en `data/`; en producción se debe configurar `DATA_DIR` para apuntar a almacenamiento persistente del servidor. La aplicación debe ejecutarse como una sola instancia mientras use SQLite y archivos locales.
+
+## Usar la cuenta en varios dispositivos
+
+Publica el servidor una sola vez en una dirección HTTPS y haz que cada dispositivo abra esa misma dirección. El servidor persiste las cuentas y los cambios; cada dispositivo inicia sesión por separado. Los favoritos de las cuentas también se guardan en la base central.
+
+Para un despliegue inicial, se puede mantener SQLite, los perfiles JSON y las fotos en un disco persistente adjunto al servidor. Configura `DATA_DIR` con la ruta de montaje del disco y no escales el servicio a varias instancias. La guía de despliegue y migración de los datos actuales está en [docs/ALOJAMIENTO.md](docs/ALOJAMIENTO.md).
 
 ## API
 
@@ -95,6 +99,8 @@ Para ejecutar las operaciones CRUD desde Postman, consulta la [guía de anotacio
 | GET/PATCH/DELETE | `/usuarios/me`          | Consultar, editar o eliminar la cuenta              |
 | PATCH            | `/usuarios/me/contrasena` | Cambiar la contraseña                              |
 | POST             | `/usuarios/logout`      | Cerrar sesión                                      |
+| GET              | `/usuarios/me/favoritos` | Consultar favoritos sincronizados de la cuenta    |
+| PUT/DELETE        | `/usuarios/me/favoritos/:mascotaId` | Guardar o quitar un favorito             |
 | GET/POST         | `/mascotas`             | Buscar perfiles publicados o registrar una mascota |
 | GET              | `/mascotas/propias`     | Listar perfiles propios y compartidos              |
 | POST             | `/mascotas/:id/fotos`   | Subir una foto JPG, PNG o WebP                      |

@@ -345,11 +345,11 @@
     <section class="notice">
       <h2>Almacenamiento</h2>
       <p>
-        SQLite guarda cuentas, sesiones, permisos, solicitudes y lugares. Los
-        perfiles flexibles de mascotas usan una colección documental JSON local.
-        Las fotos se guardan como archivos locales en
-        <code>data/uploads/mascotas</code>. Es una configuración de desarrollo
-        de un solo servidor, sin servicios externos.
+        SQLite guarda cuentas, sesiones, favoritos, permisos, solicitudes,
+        avisos, lugares y reseñas. Los perfiles flexibles de mascotas usan una
+        colección JSON y las fotos son archivos. Por defecto, todo se guarda en
+        <code>data/</code>; configura <code>DATA_DIR</code> para colocar los
+        almacenes en un disco persistente del servidor.
       </p>
       <p>
         <code>GET /estado</code> informa si la API está disponible. Para iniciar

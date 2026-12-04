@@ -30,7 +30,7 @@ const modalContent = document.querySelector("#modal-content");
 const notice = document.querySelector("#notice");
 const FAVORITES_KEY = "huellas.favoritos";
 
-// Favoritos: se mantienen en el navegador, sin enviarlos al backend.
+// Favoritos locales de visitantes; las cuentas los guardan en el servidor.
 function readFavorites() {
   try {
     const value = JSON.parse(localStorage.getItem(FAVORITES_KEY) || "[]");
@@ -42,11 +42,19 @@ function readFavorites() {
   }
 }
 
-function saveFavorites() {
+function saveGuestFavorites() {
   try {
     localStorage.setItem(FAVORITES_KEY, JSON.stringify([...state.favorites]));
   } catch {
     showNotice("No se pudieron guardar los favoritos en este navegador.", true);
+  }
+}
+
+function clearGuestFavorites() {
+  try {
+    localStorage.removeItem(FAVORITES_KEY);
+  } catch {
+    // La cuenta ya queda sincronizada aunque el navegador bloquee su caché.
   }
 }
 
@@ -736,6 +744,7 @@ function servicesView() {
     .join("");
   return `${sectionHeader("CERCA DE TU COMUNIDAD", "Servicios para ellos", "Encuentra veterinarias, tiendas, plazas, espacios pet friendly y más. Los puntos comunitarios aparecen identificados hasta ser verificados.", `<button class="button button-primary" data-action="${state.user ? "add-service" : "open-signup"}">${icon("plus")} Agregar lugar</button>`)}
     <form class="search-panel" data-form="search-services"><div class="search-control"><label for="service-category">Tipo de servicio</label><select id="service-category" name="categoria"><option value="" ${!filters.categoria ? "selected" : ""}>Todos</option>${categories.map((item) => `<option value="${item}" ${filters.categoria === item ? "selected" : ""}>${esc(categoryLabels[item])}</option>`).join("")}</select></div><div class="search-control"><label for="service-city">Localidad</label><input id="service-city" name="localidad" placeholder="Ciudad o barrio" value="${esc(filters.localidad || "")}"></div><div class="search-control"><label for="service-country">País</label><input id="service-country" name="pais" placeholder="País" value="${esc(filters.pais || "")}"></div><button class="button button-primary search-submit">Filtrar ${icon("search")}</button></form>
+    <div class="services-directory-layout">
     <section class="services-explorer" aria-labelledby="services-map-title">
       <div class="services-explorer-heading"><div><span class="eyebrow">EXPLORÁ POR ZONA</span><h2 id="services-map-title">Mapa de servicios</h2><p>Todos los lugares de esta búsqueda, ubicados por categoría.</p></div><span class="service-map-count">${state.places.length} ${state.places.length === 1 ? "lugar" : "lugares"}</span></div>
       <div class="services-map-toolbar">
@@ -748,7 +757,11 @@ function servicesView() {
       <div class="services-map-legend" aria-label="Categorías del mapa">${legend}</div>
       <p class="services-map-note">Toca un marcador para ver el lugar y cómo llegar. Mapa y búsqueda de direcciones: OpenStreetMap.</p>
     </section>
-    <div class="service-list">${cards || emptyState({ icon: "mapPin", title: "Todavía no hay servicios", text: "Prueba otra localidad o agrega una veterinaria, tienda, plaza o lugar pet friendly para ayudar a tu zona." })}</div>`;
+    <section class="services-results" aria-labelledby="services-results-title">
+      <div class="services-results-heading"><div><span class="eyebrow">DIRECTORIO COMUNITARIO</span><h2 id="services-results-title">Lugares para visitar</h2></div><span class="service-results-count">${state.places.length} ${state.places.length === 1 ? "resultado" : "resultados"}</span></div>
+      <div class="service-list">${cards || emptyState({ icon: "mapPin", title: "Todavía no hay servicios", text: "Prueba otra localidad o agrega una veterinaria, tienda, plaza o lugar pet friendly para ayudar a tu zona." })}</div>
+    </section>
+    </div>`;
 }
 
 function ownView() {
@@ -1029,6 +1042,7 @@ async function reloadPublic() {
 async function reloadPrivate() {
   if (!hasToken()) {
     state.user = null;
+    state.favorites = readFavorites();
     state.ownPets = [];
     state.requests = [];
     state.invitations = [];
@@ -1036,14 +1050,41 @@ async function reloadPrivate() {
     state.reportRequests = [];
     return;
   }
-  const [profile, pets, requests, invitations, myReports, reportRequests] = await Promise.all([
+  const [
+    profile,
+    pets,
+    requests,
+    invitations,
+    myReports,
+    reportRequests,
+    savedFavorites,
+  ] = await Promise.all([
     api("/usuarios/me"),
     api("/mascotas/propias"),
     api("/contacto/solicitudes"),
     api("/mascotas/invitaciones"),
     api("/reportes/mios"),
     api("/contacto/reportes/solicitudes"),
+    api("/usuarios/me/favoritos"),
   ]);
+  let favoriteIds = savedFavorites.mascotaIds;
+  const previousBrowserFavorites = [...readFavorites()];
+  if (previousBrowserFavorites.length > 0) {
+    const mergedFavorites = [
+      ...new Set([...favoriteIds, ...previousBrowserFavorites]),
+    ];
+    for (let offset = 0; offset < mergedFavorites.length; offset += 250) {
+      const imported = await api("/usuarios/me/favoritos", {
+        method: "POST",
+        body: JSON.stringify({
+          mascotaIds: mergedFavorites.slice(offset, offset + 250),
+        }),
+      });
+      favoriteIds = imported.mascotaIds;
+    }
+  }
+  clearGuestFavorites();
+  state.favorites = new Set(favoriteIds);
   state.user = profile.usuario;
   state.ownPets = pets;
   state.requests = requests;
@@ -1062,6 +1103,7 @@ async function refreshAll() {
     if (error.status === 401) {
       clearSession();
       state.user = null;
+      state.favorites = readFavorites();
       limpiarPropiedadServicios();
       state.ownPets = [];
       state.requests = [];
@@ -2127,6 +2169,7 @@ async function handleSubmit(form) {
       });
       clearSession();
       state.user = null;
+      state.favorites = readFavorites();
       limpiarPropiedadServicios();
       state.ownPets = [];
       state.requests = [];
@@ -2194,9 +2237,20 @@ async function handleAction(action, element) {
     return;
   }
   if (action === "toggle-favorite") {
-    if (state.favorites.has(id)) state.favorites.delete(id);
+    const removing = state.favorites.has(id);
+    if (hasToken()) {
+      try {
+        await api(`/usuarios/me/favoritos/${encodeURIComponent(id)}`, {
+          method: removing ? "DELETE" : "PUT",
+        });
+      } catch (error) {
+        showNotice(error.message, true);
+        return;
+      }
+    }
+    if (removing) state.favorites.delete(id);
     else state.favorites.add(id);
-    saveFavorites();
+    if (!hasToken()) saveGuestFavorites();
     render();
     return;
   }
@@ -2318,6 +2372,7 @@ async function handleAction(action, element) {
     }
     clearSession();
     state.user = null;
+    state.favorites = readFavorites();
     limpiarPropiedadServicios();
     state.ownPets = [];
     state.requests = [];
@@ -2495,6 +2550,20 @@ async function handleAction(action, element) {
 }
 
 document.addEventListener("click", async (event) => {
+  const petCardLink = event.target.closest("[data-card-pet-id]");
+  if (petCardLink) {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    event.preventDefault();
+    publicPetDialog(petCardLink.dataset.cardPetId);
+    return;
+  }
   const viewButton = event.target.closest("[data-view]");
   if (viewButton) {
     if (viewButton instanceof HTMLAnchorElement) event.preventDefault();
@@ -2559,6 +2628,7 @@ async function start() {
         if (error.status === 401) {
           clearSession();
           state.user = null;
+          state.favorites = readFavorites();
           limpiarPropiedadServicios();
           state.ownPets = [];
           state.requests = [];
