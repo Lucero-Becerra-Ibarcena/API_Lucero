@@ -1,0 +1,21 @@
+$kind: http-request
+url: "{{baseUrl}}/lugares/{{idLugar}}"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () {
+        pm.response.to.have.status(200);
+      });
+      if (pm.response.code !== 200) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 200) {
+        pm.test("Devuelve el lugar generado", function () {
+          pm.expect(pm.response.json().id).to.equal(Number(pm.environment.get("idLugar")));
+        });
+      }
+    language: text/javascript
+order: 3000

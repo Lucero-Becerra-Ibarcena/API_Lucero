@@ -1,0 +1,28 @@
+$kind: http-request
+description: Cuerpo binario con Content-Type image/png. En Postman Desktop, configura la raíz del proyecto como directorio de trabajo o selecciona el PNG incluido en Body > binary.
+url: "{{baseUrl}}/mascotas/{{idMascota}}/fotos"
+method: POST
+headers:
+  Content-Type: image/png
+body:
+  type: file
+  content: {}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 201", function () {
+        pm.response.to.have.status(201);
+      });
+      if (pm.response.code !== 201) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 201) {
+        const valor = pm.response.json().fotos[0].split("/").pop();
+        pm.test("Se recibió nombreFoto", function () {
+          pm.expect(valor).to.exist;
+          pm.expect(String(valor)).to.not.equal("");
+        });
+        if (valor != null && String(valor) !== "") pm.environment.set("nombreFoto", String(valor));
+      }
+    language: text/javascript
+order: 8000

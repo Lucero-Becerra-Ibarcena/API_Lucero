@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Restablecer contraseña · Huellas</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+    <link rel="stylesheet" href="/css/layout.css" />
+    <link rel="stylesheet" href="/css/theme.css" />
+    <script type="module" src="/js/restablecer-contrasena.js"></script>
+  </head>
+  <body>
+    <main class="password-reset">
+      <section class="modal-inner">
+        <a class="auth-link" href="/">Huellas</a>
+        <h1>Restablecer contraseña</h1>
+        <p class="modal-intro">Elige una contraseña nueva de entre 15 y 128 caracteres.</p>
+        <form class="form-grid" id="reset-form" method="post" hidden>
+          <div class="field full">
+            <label for="reset-password">Nueva contraseña</label>
+            <div class="password-control">
+              <input id="reset-password" name="nuevaContrasena" type="password" required minlength="15" maxlength="128" autocomplete="new-password" />
+              <button type="button" class="password-toggle" aria-controls="reset-password" aria-label="Mostrar contraseña">Mostrar</button>
+            </div>
+          </div>
+          <div class="field full">
+            <label for="reset-confirmation">Repite la nueva contraseña</label>
+            <input id="reset-confirmation" name="confirmacion" type="password" required minlength="15" maxlength="128" autocomplete="new-password" />
+          </div>
+          <p class="modal-error full" role="alert" id="reset-error" hidden></p>
+          <button class="button button-primary full" type="submit">Guardar contraseña</button>
+        </form>
+        <p class="modal-intro" role="status" id="missing-link" hidden>Abre el enlace que recibiste por correo o pide uno nuevo.</p>
+        <a class="auth-link" href="/?acceso=recuperar">Pedir un enlace nuevo</a>
+      </section>
+    </main>
+  </body>
+</html>

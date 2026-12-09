@@ -1,0 +1,34 @@
+$kind: http-request
+url: "{{baseUrl}}/mascotas/{{idMascota}}/reportes/perdida"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "fecha": "{{$isoTimestamp}}",
+      "localidad": "CABA",
+      "provincia": "Ciudad Autónoma de Buenos Aires",
+      "pais": "Argentina",
+      "descripcion": "Aviso de prueba. Se perdió cerca de la plaza con un collar azul."
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () {
+        pm.response.to.have.status(200);
+      });
+      if (pm.response.code !== 200) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 200) {
+        const valor = pm.response.json().reportePerdida.reporteId;
+        pm.test("Se recibió idReportePerdida", function () {
+          pm.expect(valor).to.exist;
+          pm.expect(String(valor)).to.not.equal("");
+        });
+        if (valor != null && String(valor) !== "") pm.environment.set("idReportePerdida", String(valor));
+      }
+    language: text/javascript
+order: 1000

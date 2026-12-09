@@ -1,0 +1,32 @@
+$kind: http-request
+url: "{{baseUrl}}/usuarios/me/contrasena"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "contrasenaActual": {{json_contrasenaPrueba}},
+      "nuevaContrasena": {{json_nuevaContrasenaPrueba}}
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () {
+        pm.response.to.have.status(200);
+      });
+      if (pm.response.code !== 200) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 200) {
+        const datos = pm.response.json();
+        pm.test("La respuesta incluye una sesión y un usuario", function () {
+          pm.expect(datos.sesion.token).to.be.a("string").and.not.empty;
+          pm.expect(datos.usuario.id).to.be.a("number");
+        });
+        pm.environment.set("token", datos.sesion.token);
+        pm.environment.set("idUsuario", String(datos.usuario.id));
+      }
+    language: text/javascript
+order: 8000

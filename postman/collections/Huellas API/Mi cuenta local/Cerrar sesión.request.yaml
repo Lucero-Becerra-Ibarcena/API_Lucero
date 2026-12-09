@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrlCuenta}}/usuarios/logout"
+method: POST
+auth:
+  type: bearer
+  credentials:
+    token: "{{tokenCuenta}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () {
+        pm.response.to.have.status(200);
+      });
+      if (pm.response.code === 200) {
+        pm.environment.set("tokenCuenta", "");
+      }
+    language: text/javascript
+order: 4000

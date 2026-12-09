@@ -59,17 +59,7 @@ function locationOf(place) {
 
   const lat = Number(rawLatitude);
   const lng = Number(rawLongitude);
-  if (
-    !Number.isFinite(lat) ||
-    lat < -90 ||
-    lat > 90 ||
-    !Number.isFinite(lng) ||
-    lng < -180 ||
-    lng > 180
-  ) {
-    return null;
-  }
-  return [lat, lng];
+  return validPoint(lat, lng) ? [lat, lng] : null;
 }
 
 function createMap(container) {
@@ -145,7 +135,19 @@ function placeAddress(place) {
     .join(", ");
 }
 
-function createPlacePopup(place, coordinates) {
+function setPopupPlaceSaved(button, saved) {
+  button.setAttribute("aria-pressed", String(saved));
+  button.textContent = saved ? "Quitar marca de guardados" : "Guardar este lugar";
+}
+
+export function updateServiceMapPlaceSaved(root, id, saved) {
+  const container = root.querySelector("#services-directory-map");
+  const marker = mapRecords.get(container)?.markers.get(id);
+  const button = marker?.getPopup()?.getContent()?.querySelector(".service-map-popup-save");
+  if (button) setPopupPlaceSaved(button, saved);
+}
+
+function createPlacePopup(place, coordinates, savedPlaceIds) {
   const popup = document.createElement("div");
   popup.className = "service-map-popup";
 
@@ -200,8 +202,17 @@ function createPlacePopup(place, coordinates) {
   route.target = "_blank";
   route.rel = "noopener noreferrer";
   route.className = "service-map-popup-route";
-  route.textContent = "Iniciar ruta a pie";
+  route.textContent = "Ir con Google Maps";
   popup.append(route);
+
+  const save = document.createElement("button");
+  const isSaved = savedPlaceIds.has(String(place.id));
+  save.type = "button";
+  save.className = "service-map-popup-reviews service-map-popup-save";
+  save.dataset.action = "toggle-place-save";
+  save.dataset.id = String(place.id);
+  setPopupPlaceSaved(save, isSaved);
+  popup.append(save);
 
   const reviews = document.createElement("button");
   reviews.type = "button";
@@ -218,6 +229,40 @@ function createPlacePopup(place, coordinates) {
 
 function normalizedQuery(query) {
   return query.trim().replace(/\s+/g, " ").toLocaleLowerCase("es-AR");
+}
+
+function normalizedArea(value) {
+  const key = normalizedQuery(value).normalize("NFD").replace(/\p{M}/gu, "").replace(/[.]/g, "");
+  return /^(caba|capital federal|(?:ciudad|cdad) (?:autonoma )?de buenos aires)$/.test(key)
+    ? { key: "caba", name: "Ciudad Autónoma de Buenos Aires" }
+    : { key, name: value };
+}
+
+function placeSearchQuery({ address, name, locality, province, country }) {
+  const areas = new Map();
+  for (const value of [locality, province, country]) {
+    if (!value) continue;
+    const area = normalizedArea(value);
+    if (!areas.has(area.key)) areas.set(area.key, area.name);
+  }
+
+  // Omite prefijos y códigos postales al pegar una dirección de otro mapa.
+  const parts = address.split(/[,\n]+/).map(part => part.trim()).filter(part =>
+    part && !areas.has(normalizedArea(part).key) && !/^[a-z]\d{4}(?:[a-z]{3})?\b/iu.test(part)
+  );
+  const street = parts.find(part => /^(?:av(?:enida)?|calle|pasaje|pje|ruta|camino)\b.*\d/iu.test(part))
+    ?? parts.find(part => /\p{L}/u.test(part) && /\s\d+[a-z]?$/iu.test(part))
+    ?? parts.join(", ");
+  const streetAddress = street
+    ?.replace(/\s+[a-z]\d{4}(?:[a-z]{3})?(?:\s.*)?$/iu, "")
+    .replace(/^av\.?\s+/iu, "Avenida ")
+    .replace(/\bgral\.?\s+/giu, "General ");
+  return [streetAddress || name, ...areas.values()].join(", ");
+}
+
+function validPoint(lat, lng) {
+  return Number.isFinite(lat) && lat >= -90 && lat <= 90
+    && Number.isFinite(lng) && lng >= -180 && lng <= 180;
 }
 
 // Busca solo al enviar el formulario; guarda resultados y limita consultas sucesivas.
@@ -250,11 +295,11 @@ async function geocodeAddress(query) {
       if (!response.ok) throw new Error("No se pudo buscar esa dirección.");
       const results = await response.json();
       const result = results[0];
-      if (!result) return null;
+      if (!result || result.lat == null || result.lon == null || result.lat === "" || result.lon === "") return null;
 
       const lat = Number(result.lat);
       const lng = Number(result.lon);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      if (!validPoint(lat, lng)) return null;
       return { lat, lng, label: result.display_name || cleanedQuery };
     } finally {
       window.clearTimeout(timeout);
@@ -272,7 +317,7 @@ async function geocodeAddress(query) {
   }
 }
 
-function setMapFeedback(root, message, error = false) {
+export function setMapFeedback(root, message, error = false) {
   const feedback = root.querySelector("[data-service-map-feedback]");
   if (!feedback) return;
   feedback.textContent = message;
@@ -283,25 +328,33 @@ function fitServiceMarkers(map, markers) {
   const L = leaflet();
   const locations = [...markers.values()].map((marker) => marker.getLatLng());
   if (!locations.length) {
-    map.setView(defaultCenter, 12);
+    map.setView(defaultCenter, 12, { animate: false });
     return;
   }
   if (locations.length === 1) {
-    map.setView(locations[0], 14);
+    map.setView(locations[0], 14, { animate: false });
     return;
   }
-  map.fitBounds(L.latLngBounds(locations), { padding: [32, 32], maxZoom: 14 });
+  map.fitBounds(L.latLngBounds(locations), { padding: [32, 32], maxZoom: 14, animate: false });
 }
 
-export function mountServicesDirectoryMap(root, places) {
+export function mountServicesDirectoryMap(root, places, savedPlaceIds, viewState) {
   const L = leaflet();
   const container = root?.querySelector("#services-directory-map");
   if (!container) return;
 
+  const searchForm = root.querySelector("[data-service-map-search]");
+  const searchInput = searchForm?.elements.ubicacion;
+  searchInput?.addEventListener("input", () => {
+    viewState.query = searchInput.value;
+  });
   const previous = mapRecords.get(container);
   if (previous) removeMap(container, previous);
   const map = createMap(container);
   if (!map) {
+    searchForm?.addEventListener("submit", (event) => event.preventDefault());
+    for (const button of root.querySelectorAll("[data-services-map-location], [data-services-map-fit], [data-service-map-search] button"))
+      button.disabled = true;
     setMapFeedback(root, "No se pudo cargar el mapa. Revisa tu conexión e inténtalo de nuevo.", true);
     return;
   }
@@ -316,11 +369,11 @@ export function mountServicesDirectoryMap(root, places) {
       title: place.nombre || "Lugar registrado",
       alt: place.nombre || "Lugar de servicio",
     }).addTo(map);
-    marker.bindPopup(createPlacePopup(place, coordinates), { maxWidth: 280 });
+    marker.bindPopup(createPlacePopup(place, coordinates, savedPlaceIds), { maxWidth: 280 });
     markers.set(String(place.id), marker);
   }
-  fitServiceMarkers(map, markers);
-
+  if (viewState.center) map.setView(viewState.center, viewState.zoom, { animate: false });
+  else fitServiceMarkers(map, markers);
   const record = {
     map,
     markers,
@@ -328,6 +381,12 @@ export function mountServicesDirectoryMap(root, places) {
     searchMarker: null,
     userMarker: null,
   };
+  map.on("moveend", () => {
+    if (!record.active) return;
+    const { lat, lng } = map.getCenter();
+    viewState.center = [lat, lng];
+    viewState.zoom = map.getZoom();
+  });
   saveMapRecord(container, record);
   setMapFeedback(
     root,
@@ -336,15 +395,31 @@ export function mountServicesDirectoryMap(root, places) {
       : "No hay lugares con ubicación para mostrar en esta búsqueda.",
   );
 
-  const searchForm = root.querySelector("[data-service-map-search]");
+  const markSearch = (result) => {
+    record.searchMarker?.remove();
+    record.searchMarker = L.marker([result.lat, result.lng], {
+      icon: markerIcon("otro", true),
+      title: "Zona buscada",
+    }).addTo(map);
+    const popup = document.createElement("div");
+    popup.className = "service-map-popup";
+    const label = document.createElement("strong");
+    label.textContent = "Zona buscada";
+    const details = document.createElement("p");
+    details.textContent = result.label;
+    popup.append(label, details);
+    record.searchMarker.bindPopup(popup);
+  };
+  if (viewState.searchResult) markSearch(viewState.searchResult);
+
   searchForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const input = searchForm.querySelector("input[name='ubicacion']");
     const button = searchForm.querySelector("button[type='submit']");
-    const query = input?.value.trim() || "";
+    const query = searchInput.value.trim();
+    viewState.query = searchInput.value;
     if (!query) {
       setMapFeedback(root, "Escribe una dirección, barrio o ciudad para buscar.", true);
-      input?.focus();
+      searchInput.focus();
       return;
     }
 
@@ -357,20 +432,10 @@ export function mountServicesDirectoryMap(root, places) {
         setMapFeedback(root, "No encontré esa zona. Prueba con una dirección o ciudad más precisa.", true);
         return;
       }
-      record.searchMarker?.remove();
-      record.searchMarker = L.marker([result.lat, result.lng], {
-        icon: markerIcon("otro", true),
-        title: "Zona buscada",
-      }).addTo(map);
-      const popup = document.createElement("div");
-      popup.className = "service-map-popup";
-      const label = document.createElement("strong");
-      label.textContent = "Zona buscada";
-      const details = document.createElement("p");
-      details.textContent = result.label;
-      popup.append(label, details);
-      record.searchMarker.bindPopup(popup).openPopup();
+      viewState.searchResult = result;
+      markSearch(result);
       map.setView([result.lat, result.lng], 15);
+      record.searchMarker.openPopup();
       setMapFeedback(root, `Mapa centrado en ${result.label}.`);
     } catch {
       if (record.active)
@@ -414,7 +479,9 @@ export function mountServicesDirectoryMap(root, places) {
     if (!record.active) return;
     record.searchMarker?.remove();
     record.searchMarker = null;
+    viewState.searchResult = null;
     fitServiceMarkers(map, markers);
+    viewState.center = null;
     setMapFeedback(
       root,
       markers.size
@@ -442,93 +509,128 @@ export function mountServiceLocationPicker(root) {
   const previous = mapRecords.get(container);
   if (previous) removeMap(container, previous);
   const map = createMap(container);
-  if (!map) {
-    setMapFeedback(root, "No se pudo cargar el mapa. Revisa tu conexión e inténtalo de nuevo.", true);
-    return;
-  }
 
   const latitudeInput = form.elements.latitud;
   const longitudeInput = form.elements.longitud;
   const categoryInput = form.elements.categoria;
+  const coordinatesInput = form.querySelector("[data-place-coordinates]");
   const lat = Number(latitudeInput.value);
   const lng = Number(longitudeInput.value);
   const hasInitialLocation =
     latitudeInput.value !== "" &&
     longitudeInput.value !== "" &&
-    Number.isFinite(lat) &&
-    Number.isFinite(lng);
-  map.setView(hasInitialLocation ? [lat, lng] : defaultCenter, hasInitialLocation ? 16 : 12);
+    validPoint(lat, lng);
+  map?.setView(hasInitialLocation ? [lat, lng] : defaultCenter, hasInitialLocation ? 16 : 12);
 
   const record = { map, marker: null, active: true };
-  saveMapRecord(container, record);
+  if (map) saveMapRecord(container, record);
+  else container.hidden = true;
+  let locationVersion = 0;
 
-  const setLocation = (latitude, longitude, message = "Punto elegido en el mapa.") => {
-    latitudeInput.value = Number(latitude).toFixed(7);
-    longitudeInput.value = Number(longitude).toFixed(7);
-    const coordinates = [Number(latitude), Number(longitude)];
-    if (!record.marker) {
-      record.marker = L.marker(coordinates, {
-        icon: markerIcon(categoryInput.value),
-        title: "Ubicación del servicio",
-        draggable: true,
-      }).addTo(map);
-      record.marker.on("dragend", () => {
-        const position = record.marker.getLatLng();
-        latitudeInput.value = position.lat.toFixed(7);
-        longitudeInput.value = position.lng.toFixed(7);
-        setMapFeedback(root, "Ubicación ajustada.");
-      });
-    } else {
-      record.marker.setLatLng(coordinates);
-      record.marker.setIcon(markerIcon(categoryInput.value));
+  const setLocation = (latitude, longitude, message = "Pin colocado. Ya puedes guardar el lugar.") => {
+    locationVersion += 1;
+    latitudeInput.value = latitude.toFixed(7);
+    longitudeInput.value = longitude.toFixed(7);
+    coordinatesInput.value = `${latitudeInput.value}, ${longitudeInput.value}`;
+    if (map) {
+      if (record.marker) {
+        record.marker.setLatLng([latitude, longitude]);
+      } else {
+        record.marker = L.marker([latitude, longitude], {
+          icon: markerIcon(categoryInput.value),
+          title: "Ubicación del servicio",
+          draggable: true,
+        }).addTo(map);
+        record.marker.on("dragend", () => {
+          const position = record.marker.getLatLng().wrap();
+          setLocation(position.lat, position.lng);
+        });
+      }
     }
     setMapFeedback(root, message);
   };
 
   if (hasInitialLocation) {
-    setLocation(lat, lng, "Ubicación guardada. Toca o arrastra el pin para ajustarla.");
+    setLocation(lat, lng, map ? "Ubicación guardada. Toca el mapa o arrastra el pin para ajustarla." : "Ubicación guardada.");
   } else {
-    setMapFeedback(root, "Busca la dirección o toca el mapa para elegir el punto exacto.");
+    setMapFeedback(root, map
+      ? "Busca la calle y el número o toca el mapa para colocar el pin."
+      : "No se cargó el mapa. Puedes buscar la dirección o pegar sus coordenadas.", !map);
   }
 
-  map.on("click", (event) => {
-    setLocation(event.latlng.lat, event.latlng.lng);
+  map?.on("click", (event) => {
+    const point = event.latlng.wrap();
+    setLocation(point.lat, point.lng);
   });
 
   categoryInput.addEventListener("change", () => {
     if (record.marker) record.marker.setIcon(markerIcon(categoryInput.value));
   });
 
-  root.querySelector("[data-place-locate]")?.addEventListener("click", async () => {
-    const address = form.elements.direccion.value.trim();
-    const name = form.elements.nombre.value.trim();
-    const locality = form.elements.localidad.value.trim();
-    const province = form.elements.provincia.value.trim();
-    const country = form.elements.pais.value.trim();
-    const searchBase = address || name;
-    const query = [searchBase, locality, province, country].filter(Boolean).join(", ");
-    const button = root.querySelector("[data-place-locate]");
-    if (!searchBase || !locality || !country) {
+  const useCoordinates = () => {
+    const match = coordinatesInput.value.match(/^\s*([+-]?\d+(?:\.\d+)?)\s*[,;]\s*([+-]?\d+(?:\.\d+)?)\s*$/);
+    const latitude = Number(match?.[1]);
+    const longitude = Number(match?.[2]);
+    if (!validPoint(latitude, longitude)) {
+      setMapFeedback(root, "Pega la latitud y la longitud en este formato: -34.60, -58.38.", true);
+      return;
+    }
+    map?.setView([latitude, longitude], 17);
+    setLocation(latitude, longitude, "Coordenadas elegidas. Ya puedes guardar el lugar.");
+  };
+  root.querySelector("[data-place-use-coordinates]").addEventListener("click", useCoordinates);
+  coordinatesInput.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    useCoordinates();
+  });
+
+  const searchFields = () => ({
+    address: form.elements.direccion.value.trim(),
+    name: form.elements.nombre.value.trim(),
+    locality: form.elements.localidad.value.trim(),
+    province: form.elements.provincia.value.trim(),
+    country: form.elements.pais.value.trim(),
+  });
+  const button = root.querySelector("[data-place-locate]");
+  button.addEventListener("click", async () => {
+    const fields = searchFields();
+    if (!(fields.address || fields.name) || !fields.locality || !fields.country) {
       setMapFeedback(root, "Completa el nombre o dirección, la localidad y el país antes de buscar.", true);
       return;
     }
 
+    const query = placeSearchQuery(fields);
+    const searchVersion = locationVersion;
+    const active = () => record.active && container.isConnected;
+    const stillCurrent = () => {
+      if (!active() || locationVersion !== searchVersion) return false;
+      if (placeSearchQuery(searchFields()) === query) return true;
+      setMapFeedback(root, "Cambiaste la dirección. Vuelve a pulsar Ubicar dirección.");
+      return false;
+    };
     button.disabled = true;
     setMapFeedback(root, "Buscando la dirección…");
     try {
       const result = await geocodeAddress(query);
-      if (!record.active) return;
+      if (!stillCurrent()) return;
       if (!result) {
-        setMapFeedback(root, "No encontré esa dirección. Prueba con otra o marca el punto en el mapa.", true);
+        setMapFeedback(root, map
+          ? "No encontré esa dirección. Prueba con la calle sola, toca el mapa o pega las coordenadas."
+          : "No encontré esa dirección. Prueba con la calle sola o pega las coordenadas.", true);
         return;
       }
-      map.setView([result.lat, result.lng], 17);
-      setLocation(result.lat, result.lng, "Punto aproximado ubicado. Arrastra o toca el mapa para ajustarlo.");
+      map?.setView([result.lat, result.lng], 17);
+      setLocation(result.lat, result.lng, map
+        ? "Dirección ubicada. Arrastra el pin o toca el mapa si necesitas ajustarlo."
+        : "Dirección ubicada. Ya puedes guardar el lugar.");
     } catch {
-      if (record.active)
-        setMapFeedback(root, "No se pudo buscar la dirección. Puedes elegir el punto directamente en el mapa.", true);
+      if (stillCurrent())
+        setMapFeedback(root, map
+          ? "No se pudo buscar la dirección. Toca el mapa o pega las coordenadas."
+          : "No se pudo buscar la dirección. Puedes pegar las coordenadas.", true);
     } finally {
-      if (record.active) button.disabled = false;
+      if (active()) button.disabled = false;
     }
   });
 }

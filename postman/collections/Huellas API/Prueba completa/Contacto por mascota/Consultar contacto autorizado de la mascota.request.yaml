@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/contacto/solicitudes/{{idSolicitud}}/contacto"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{tokenInvitado}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () {
+        pm.response.to.have.status(200);
+      });
+      if (pm.response.code !== 200) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 200) {
+        pm.test("El invitado recibe el correo del titular", function () {
+          pm.expect(pm.response.json().email).to.equal(pm.environment.get("emailPrueba"));
+        });
+      }
+    language: text/javascript
+order: 4000

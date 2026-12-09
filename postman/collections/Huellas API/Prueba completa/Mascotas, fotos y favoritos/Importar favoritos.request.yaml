@@ -1,0 +1,33 @@
+$kind: http-request
+url: "{{baseUrl}}/usuarios/me/favoritos"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "mascotaIds": [
+        "{{idMascota}}"
+      ]
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{tokenInvitado}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () {
+        pm.response.to.have.status(200);
+      });
+      if (pm.response.code !== 200) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 200) {
+        pm.test("La importación guardó el favorito", function () {
+          pm.expect(pm.response.json().mascotaIds).to.include(pm.environment.get("idMascota"));
+        });
+      }
+    language: text/javascript
+order: 12000

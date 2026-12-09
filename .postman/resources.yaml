@@ -2,6 +2,10 @@
 workspace:
   id: 76796f3e-7689-4a76-86d4-6b6d9a714f85
 
+cloudResources:
+  collections:
+    ../postman/collections/Huellas API: f71e1a67-7c83-47c7-913a-cc96e054aa87
+
 # All resources in the `postman/` folder are automatically registered in Local View.
 # Point to additional files outside the `postman/` folder to register them individually. Example:
 #localResources:

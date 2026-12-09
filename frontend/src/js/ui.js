@@ -194,5 +194,5 @@ export function emptyState({
 
 /** Renderiza el título y la descripción de una sección de pantalla. */
 export function sectionHeader(kicker, title, subtitle, action = "") {
-  return `<div class="section-header"><div><div class="eyebrow">${esc(kicker)}</div><h1>${title}</h1><p>${esc(subtitle)}</p></div>${action}</div>`;
+  return `<div class="section-header"><div>${kicker ? `<div class="eyebrow">${esc(kicker)}</div>` : ""}<h1>${title}</h1><p>${esc(subtitle)}</p></div>${action}</div>`;
 }

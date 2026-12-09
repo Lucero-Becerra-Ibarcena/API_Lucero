@@ -23,6 +23,13 @@ app.get("/estado", (_req, res) =>
 // El registro central mantiene juntas las rutas API y sus prefijos.
 app.use(apiRoutes);
 
+app.get("/app/restablecer-contrasena", (_req, res) => {
+  res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+  res.sendFile(
+    fileURLToPath(new URL("../../frontend/src/restablecer-contrasena.html", import.meta.url)),
+  );
+});
+
 // Permite abrir o recargar cualquier pantalla de la aplicación web.
 app.get(/^\/app(?:\/.*)?$/, (_req, res) => {
   res.sendFile(

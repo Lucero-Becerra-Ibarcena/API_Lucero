@@ -1,0 +1,18 @@
+$kind: http-request
+url: "{{baseUrl}}/contacto/reportes/solicitudes/{{idSolicitudReporte}}/contacto"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{tokenInvitado}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 403", function () {
+        pm.response.to.have.status(403);
+      });
+      if (pm.response.code !== 403) {
+        pm.execution.setNextRequest(null);
+      }
+    language: text/javascript
+order: 6000

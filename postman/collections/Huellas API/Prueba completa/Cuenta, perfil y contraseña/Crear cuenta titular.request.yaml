@@ -1,0 +1,37 @@
+$kind: http-request
+url: "{{baseUrl}}/usuarios"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "nombre": "Titular de prueba",
+      "email": {{json_emailPrueba}},
+      "contrasena": {{json_contrasenaPrueba}},
+      "pais": "Argentina",
+      "localidad": "CABA"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 201", function () {
+        pm.response.to.have.status(201);
+      });
+      if (pm.response.code !== 201) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 201) {
+        const datos = pm.response.json();
+        pm.test("La respuesta incluye una sesión y un usuario", function () {
+          pm.expect(datos.sesion.token).to.be.a("string").and.not.empty;
+          pm.expect(datos.usuario.id).to.be.a("number");
+        });
+        pm.environment.set("token", datos.sesion.token);
+        pm.environment.set("idUsuario", String(datos.usuario.id));
+      }
+    language: text/javascript
+order: 2000

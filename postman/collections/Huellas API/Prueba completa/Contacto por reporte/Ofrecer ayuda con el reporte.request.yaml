@@ -1,0 +1,35 @@
+$kind: http-request
+url: "{{baseUrl}}/contacto/reportes/solicitudes"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "reporteId": "{{idReporte}}",
+      "mensaje": "Hola, puedo ayudar con el reporte de prueba."
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{tokenInvitado}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 201", function () {
+        pm.response.to.have.status(201);
+      });
+      if (pm.response.code !== 201) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 201) {
+        const valor = pm.response.json().id;
+        pm.test("Se recibió idSolicitudReporte", function () {
+          pm.expect(valor).to.exist;
+          pm.expect(String(valor)).to.not.equal("");
+        });
+        if (valor != null && String(valor) !== "") pm.environment.set("idSolicitudReporte", String(valor));
+      }
+    language: text/javascript
+order: 1000

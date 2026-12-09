@@ -1,0 +1,3766 @@
+{
+  "info": {
+    "_postman_id": "b0282c15-d3fc-414a-bde0-e38ba38322e3",
+    "name": "Huellas API",
+    "description": "API de Huellas. Ejecuta la carpeta Prueba completa con el entorno Huellas local y el servidor aislado indicado en postman/README.md. La carpeta Mi cuenta local permite iniciar sesión y administrar la contraseña en tu servidor habitual.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Prueba completa",
+      "item": [
+        {
+          "name": "Conexión",
+          "item": [
+            {
+              "name": "Comprobar estado y preparar las cuentas de prueba",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/estado",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "estado"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "description": "Es el primer paso del flujo. Genera dos correos ficticios y limpia los identificadores de ejecuciones anteriores."
+              },
+              "event": [
+                {
+                  "listen": "prerequest",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const id = pm.variables.replaceIn(\"{{$guid}}\");",
+                      "pm.environment.set(\"emailPrueba\", \"huellas-titular-\" + id + \"@example.com\");",
+                      "pm.environment.set(\"emailInvitado\", \"huellas-invitado-\" + id + \"@example.com\");",
+                      "pm.environment.set(\"contrasenaPrueba\", \"Huellas-Prueba-\" + id + \"!\");",
+                      "pm.environment.set(\"contrasenaInvitado\", \"Huellas-Invitado-\" + id + \"!\");",
+                      "pm.environment.set(\"nuevaContrasenaPrueba\", \"Huellas-Nueva-\" + id + '!,\"\\\\ñ');",
+                      "for (const variable of [\"token\",\"tokenInvitado\",\"idUsuario\",\"idUsuarioInvitado\",\"idLugar\",\"idResena\",\"idMascota\",\"nombreFoto\",\"idReporte\",\"idReportePerdida\",\"idSolicitud\",\"idSolicitudReporte\"]) pm.environment.set(variable, \"\");"
+                    ]
+                  }
+                },
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"La API está disponible\", function () {",
+                      "    pm.expect(pm.response.json().estado).to.equal(\"disponible\");",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Abrir la ayuda",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/ayuda",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "ayuda"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"Devuelve HTML\", function () {",
+                      "    pm.expect(pm.response.headers.get(\"Content-Type\").split(\";\")[0]).to.equal(\"text/html\");",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Abrir la aplicación",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/app",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "app"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"Devuelve HTML\", function () {",
+                      "    pm.expect(pm.response.headers.get(\"Content-Type\").split(\";\")[0]).to.equal(\"text/html\");",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Cuenta, perfil y contraseña",
+          "item": [
+            {
+              "name": "Consultar mi perfil sin sesión",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "me"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 401\", function () {",
+                      "  pm.response.to.have.status(401);",
+                      "});",
+                      "if (pm.response.code !== 401) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Crear cuenta titular",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre\": \"Titular de prueba\",\n  \"email\": {{json_emailPrueba}},\n  \"contrasena\": {{json_contrasenaPrueba}},\n  \"pais\": \"Argentina\",\n  \"localidad\": \"CABA\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", function () {",
+                      "  pm.response.to.have.status(201);",
+                      "});",
+                      "if (pm.response.code !== 201) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 201) {",
+                      "  const datos = pm.response.json();",
+                      "  pm.test(\"La respuesta incluye una sesión y un usuario\", function () {",
+                      "    pm.expect(datos.sesion.token).to.be.a(\"string\").and.not.empty;",
+                      "    pm.expect(datos.usuario.id).to.be.a(\"number\");",
+                      "  });",
+                      "  pm.environment.set(\"token\", datos.sesion.token);",
+                      "  pm.environment.set(\"idUsuario\", String(datos.usuario.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Crear cuenta invitada",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre\": \"Invitado de prueba\",\n  \"email\": {{json_emailInvitado}},\n  \"contrasena\": {{json_contrasenaInvitado}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", function () {",
+                      "  pm.response.to.have.status(201);",
+                      "});",
+                      "if (pm.response.code !== 201) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 201) {",
+                      "  const datos = pm.response.json();",
+                      "  pm.test(\"La respuesta incluye una sesión y un usuario\", function () {",
+                      "    pm.expect(datos.sesion.token).to.be.a(\"string\").and.not.empty;",
+                      "    pm.expect(datos.usuario.id).to.be.a(\"number\");",
+                      "  });",
+                      "  pm.environment.set(\"tokenInvitado\", datos.sesion.token);",
+                      "  pm.environment.set(\"idUsuarioInvitado\", String(datos.usuario.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Iniciar sesión como titular",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "login"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": {{json_emailPrueba}},\n  \"contrasena\": {{json_contrasenaPrueba}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  const datos = pm.response.json();",
+                      "  pm.test(\"La respuesta incluye una sesión y un usuario\", function () {",
+                      "    pm.expect(datos.sesion.token).to.be.a(\"string\").and.not.empty;",
+                      "    pm.expect(datos.usuario.id).to.be.a(\"number\");",
+                      "  });",
+                      "  pm.environment.set(\"token\", datos.sesion.token);",
+                      "  pm.environment.set(\"idUsuario\", String(datos.usuario.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Ver mi perfil",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "me"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"El perfil es del titular\", function () {",
+                      "    pm.expect(pm.response.json().usuario.email).to.equal(pm.environment.get(\"emailPrueba\"));",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Editar mi perfil",
+              "request": {
+                "method": "PATCH",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "me"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"localidad\": \"La Plata\",\n  \"nombrePublico\": \"Titular Postman\",\n  \"mostrarNombrePublico\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"Se guardó la localidad\", function () {",
+                      "    pm.expect(pm.response.json().usuario.localidad).to.equal(\"La Plata\");",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Consultar usuario público",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/{{idUsuario}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "{{idUsuario}}"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"Se publica el nombre elegido\", function () {",
+                      "    pm.expect(pm.response.json().usuario.nombre).to.equal(\"Titular Postman\");",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Cambiar contraseña del titular",
+              "request": {
+                "method": "PATCH",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/me/contrasena",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "me",
+                    "contrasena"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"contrasenaActual\": {{json_contrasenaPrueba}},\n  \"nuevaContrasena\": {{json_nuevaContrasenaPrueba}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  const datos = pm.response.json();",
+                      "  pm.test(\"La respuesta incluye una sesión y un usuario\", function () {",
+                      "    pm.expect(datos.sesion.token).to.be.a(\"string\").and.not.empty;",
+                      "    pm.expect(datos.usuario.id).to.be.a(\"number\");",
+                      "  });",
+                      "  pm.environment.set(\"token\", datos.sesion.token);",
+                      "  pm.environment.set(\"idUsuario\", String(datos.usuario.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Comprobar que la contraseña anterior fue invalidada",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "login"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": {{json_emailPrueba}},\n  \"contrasena\": {{json_contrasenaPrueba}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 401\", function () {",
+                      "  pm.response.to.have.status(401);",
+                      "});",
+                      "if (pm.response.code !== 401) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Entrar con la contraseña nueva",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "login"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": {{json_emailPrueba}},\n  \"contrasena\": {{json_nuevaContrasenaPrueba}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  const datos = pm.response.json();",
+                      "  pm.test(\"La respuesta incluye una sesión y un usuario\", function () {",
+                      "    pm.expect(datos.sesion.token).to.be.a(\"string\").and.not.empty;",
+                      "    pm.expect(datos.usuario.id).to.be.a(\"number\");",
+                      "  });",
+                      "  pm.environment.set(\"token\", datos.sesion.token);",
+                      "  pm.environment.set(\"idUsuario\", String(datos.usuario.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Servicios del mapa y lugares guardados",
+          "item": [
+            {
+              "name": "Crear lugar",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/lugares",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "lugares"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre\": \"Veterinaria de prueba Postman\",\n  \"categoria\": \"veterinaria\",\n  \"descripcion\": \"Punto de prueba\",\n  \"direccion\": \"Av. de prueba 123\",\n  \"localidad\": \"CABA\",\n  \"provincia\": \"Ciudad Autónoma de Buenos Aires\",\n  \"pais\": \"Argentina\",\n  \"latitud\": -34.6037,\n  \"longitud\": -58.3816,\n  \"guardia\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", function () {",
+                      "  pm.response.to.have.status(201);",
+                      "});",
+                      "if (pm.response.code !== 201) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 201) {",
+                      "  const valor = pm.response.json().id;",
+                      "  pm.test(\"Se recibió idLugar\", function () {",
+                      "    pm.expect(valor).to.exist;",
+                      "    pm.expect(String(valor)).to.not.equal(\"\");",
+                      "  });",
+                      "  if (valor != null && String(valor) !== \"\") pm.environment.set(\"idLugar\", String(valor));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Buscar lugares por localidad",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/lugares?localidad=CABA",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "lugares"
+                  ],
+                  "query": [
+                    {
+                      "key": "localidad",
+                      "value": "CABA"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Consultar lugar",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/lugares/{{idLugar}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "lugares",
+                    "{{idLugar}}"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"Devuelve el lugar generado\", function () {",
+                      "    pm.expect(pm.response.json().id).to.equal(Number(pm.environment.get(\"idLugar\")));",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Editar lugar",
+              "request": {
+                "method": "PUT",
+                "url": {
+                  "raw": "{{baseUrl}}/lugares/{{idLugar}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "lugares",
+                    "{{idLugar}}"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"descripcion\": \"Descripción actualizada desde Postman\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"Se guardó la descripción\", function () {",
+                      "    pm.expect(pm.response.json().descripcion).to.equal(\"Descripción actualizada desde Postman\");",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Crear reseña",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/lugares/{{idLugar}}/resenas",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "lugares",
+                    "{{idLugar}}",
+                    "resenas"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"puntuacion\": 5,\n  \"comentario\": \"Buena atención de prueba\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", function () {",
+                      "  pm.response.to.have.status(201);",
+                      "});",
+                      "if (pm.response.code !== 201) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 201) {",
+                      "  const valor = pm.response.json().id;",
+                      "  pm.test(\"Se recibió idResena\", function () {",
+                      "    pm.expect(valor).to.exist;",
+                      "    pm.expect(String(valor)).to.not.equal(\"\");",
+                      "  });",
+                      "  if (valor != null && String(valor) !== \"\") pm.environment.set(\"idResena\", String(valor));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Listar reseñas",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/lugares/{{idLugar}}/resenas",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "lugares",
+                    "{{idLugar}}",
+                    "resenas"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Editar reseña",
+              "request": {
+                "method": "PUT",
+                "url": {
+                  "raw": "{{baseUrl}}/lugares/{{idLugar}}/resenas/{{idResena}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "lugares",
+                    "{{idLugar}}",
+                    "resenas",
+                    "{{idResena}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"puntuacion\": 4,\n  \"comentario\": \"Reseña de prueba editada\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"Se guardó la puntuación\", function () {",
+                      "    pm.expect(pm.response.json().puntuacion).to.equal(4);",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Eliminar reseña",
+              "request": {
+                "method": "DELETE",
+                "url": {
+                  "raw": "{{baseUrl}}/lugares/{{idLugar}}/resenas/{{idResena}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "lugares",
+                    "{{idLugar}}",
+                    "resenas",
+                    "{{idResena}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Guardar lugar",
+              "request": {
+                "method": "PUT",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/me/lugares-guardados/{{idLugar}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "me",
+                    "lugares-guardados",
+                    "{{idLugar}}"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 204\", function () {",
+                      "  pm.response.to.have.status(204);",
+                      "});",
+                      "if (pm.response.code !== 204) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Quitar marca de lugar",
+              "request": {
+                "method": "DELETE",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/me/lugares-guardados/{{idLugar}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "me",
+                    "lugares-guardados",
+                    "{{idLugar}}"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 204\", function () {",
+                      "  pm.response.to.have.status(204);",
+                      "});",
+                      "if (pm.response.code !== 204) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Importar lugares guardados",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/me/lugares-guardados",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "me",
+                    "lugares-guardados"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"lugarIds\": [\n    \"{{idLugar}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"La importación guardó el lugar\", function () {",
+                      "    pm.expect(pm.response.json().lugarIds).to.include(Number(pm.environment.get(\"idLugar\")));",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Listar lugares guardados",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/me/lugares-guardados",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "me",
+                    "lugares-guardados"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"El lugar aparece entre los guardados\", function () {",
+                      "    pm.expect(pm.response.json().lugarIds).to.include(Number(pm.environment.get(\"idLugar\")));",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Eliminar lugar creado",
+              "request": {
+                "method": "DELETE",
+                "url": {
+                  "raw": "{{baseUrl}}/lugares/{{idLugar}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "lugares",
+                    "{{idLugar}}"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Mascotas, fotos y favoritos",
+          "item": [
+            {
+              "name": "Crear mascota",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"nombre\": \"Mascota de prueba\",\n  \"especie\": \"Perro\",\n  \"publicar\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", function () {",
+                      "  pm.response.to.have.status(201);",
+                      "});",
+                      "if (pm.response.code !== 201) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 201) {",
+                      "  const valor = pm.response.json().id;",
+                      "  pm.test(\"Se recibió idMascota\", function () {",
+                      "    pm.expect(valor).to.exist;",
+                      "    pm.expect(String(valor)).to.not.equal(\"\");",
+                      "  });",
+                      "  if (valor != null && String(valor) !== \"\") pm.environment.set(\"idMascota\", String(valor));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Listar mis mascotas",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas/propias",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas",
+                    "propias"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"La mascota aparece en mi cuenta\", function () {",
+                      "    pm.expect(pm.response.json().map(mascota => mascota.id)).to.include(pm.environment.get(\"idMascota\"));",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Buscar mascotas por filtros",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas?especie=perro",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas"
+                  ],
+                  "query": [
+                    {
+                      "key": "especie",
+                      "value": "perro"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"El resultado incluye la mascota\", function () {",
+                      "    pm.expect(pm.response.json().map(mascota => mascota.id)).to.include(pm.environment.get(\"idMascota\"));",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Buscar mascotas por categoría en la URL",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas/especie/perro",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas",
+                    "especie",
+                    "perro"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"El resultado incluye la mascota\", function () {",
+                      "    pm.expect(pm.response.json().map(mascota => mascota.id)).to.include(pm.environment.get(\"idMascota\"));",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Consultar mascota",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas/{{idMascota}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas",
+                    "{{idMascota}}"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"Devuelve la mascota generada\", function () {",
+                      "    pm.expect(pm.response.json().id).to.equal(pm.environment.get(\"idMascota\"));",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Editar mascota",
+              "request": {
+                "method": "PUT",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas/{{idMascota}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas",
+                    "{{idMascota}}"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"raza\": \"Mestiza\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"Se guardó la raza\", function () {",
+                      "    pm.expect(pm.response.json().raza).to.equal(\"Mestiza\");",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Cambiar estado de la mascota",
+              "request": {
+                "method": "PATCH",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas/{{idMascota}}/estado",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas",
+                    "{{idMascota}}",
+                    "estado"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"estado\": \"en_adopcion\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"Quedó en adopción\", function () {",
+                      "    pm.expect(pm.response.json().estado).to.equal(\"en_adopcion\");",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Subir foto PNG",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas/{{idMascota}}/fotos",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas",
+                    "{{idMascota}}",
+                    "fotos"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "image/png"
+                  }
+                ],
+                "body": {
+                  "mode": "file",
+                  "file": {
+                    "src": "postman/fixtures/mascota-prueba.png"
+                  }
+                },
+                "description": "Cuerpo binario con Content-Type image/png. En Postman Desktop, configura la raíz del proyecto como directorio de trabajo o selecciona el PNG incluido en Body > binary."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", function () {",
+                      "  pm.response.to.have.status(201);",
+                      "});",
+                      "if (pm.response.code !== 201) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 201) {",
+                      "  const valor = pm.response.json().fotos[0].split(\"/\").pop();",
+                      "  pm.test(\"Se recibió nombreFoto\", function () {",
+                      "    pm.expect(valor).to.exist;",
+                      "    pm.expect(String(valor)).to.not.equal(\"\");",
+                      "  });",
+                      "  if (valor != null && String(valor) !== \"\") pm.environment.set(\"nombreFoto\", String(valor));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Descargar la foto",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas/{{idMascota}}/fotos/{{nombreFoto}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas",
+                    "{{idMascota}}",
+                    "fotos",
+                    "{{nombreFoto}}"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"Devuelve la imagen PNG\", function () {",
+                      "    pm.expect(pm.response.headers.get(\"Content-Type\")).to.equal(\"image/png\");",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Marcar mascota como favorita",
+              "request": {
+                "method": "PUT",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/me/favoritos/{{idMascota}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "me",
+                    "favoritos",
+                    "{{idMascota}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 204\", function () {",
+                      "  pm.response.to.have.status(204);",
+                      "});",
+                      "if (pm.response.code !== 204) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Quitar mascota de favoritos",
+              "request": {
+                "method": "DELETE",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/me/favoritos/{{idMascota}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "me",
+                    "favoritos",
+                    "{{idMascota}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 204\", function () {",
+                      "  pm.response.to.have.status(204);",
+                      "});",
+                      "if (pm.response.code !== 204) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Importar favoritos",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/me/favoritos",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "me",
+                    "favoritos"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"mascotaIds\": [\n    \"{{idMascota}}\"\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"La importación guardó el favorito\", function () {",
+                      "    pm.expect(pm.response.json().mascotaIds).to.include(pm.environment.get(\"idMascota\"));",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Listar favoritos",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/me/favoritos",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "me",
+                    "favoritos"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"La mascota aparece en favoritos\", function () {",
+                      "    pm.expect(pm.response.json().mascotaIds).to.include(pm.environment.get(\"idMascota\"));",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Responsabilidad compartida",
+          "item": [
+            {
+              "name": "Invitar a la cuenta secundaria",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas/{{idMascota}}/responsables",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas",
+                    "{{idMascota}}",
+                    "responsables"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": {{json_emailInvitado}},\n  \"rol\": \"cuidador\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 202\", function () {",
+                      "  pm.response.to.have.status(202);",
+                      "});",
+                      "if (pm.response.code !== 202) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 202) {",
+                      "  pm.test(\"La invitación queda pendiente\", function () {",
+                      "    pm.expect(pm.response.json().estado).to.equal(\"pendiente\");",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Listar invitaciones como invitado",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas/invitaciones",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas",
+                    "invitaciones"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"La invitación incluye la mascota\", function () {",
+                      "    pm.expect(pm.response.json().map(invitacion => invitacion.mascotaId)).to.include(pm.environment.get(\"idMascota\"));",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Aceptar invitación como invitado",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas/{{idMascota}}/responsables/aceptar",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas",
+                    "{{idMascota}}",
+                    "responsables",
+                    "aceptar"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"El invitado queda como cuidador\", function () {",
+                      "    pm.expect(pm.response.json().rol).to.equal(\"cuidador\");",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Listar responsables de la mascota",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas/{{idMascota}}/responsables",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas",
+                    "{{idMascota}}",
+                    "responsables"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"Aparece la cuenta invitada\", function () {",
+                      "    pm.expect(pm.response.json().map(responsable => responsable.usuarioId)).to.include(Number(pm.environment.get(\"idUsuarioInvitado\")));",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Revocar responsabilidad compartida",
+              "request": {
+                "method": "DELETE",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas/{{idMascota}}/responsables/{{idUsuarioInvitado}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas",
+                    "{{idMascota}}",
+                    "responsables",
+                    "{{idUsuarioInvitado}}"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Reportes",
+          "item": [
+            {
+              "name": "Publicar aviso de pérdida",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas/{{idMascota}}/reportes/perdida",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas",
+                    "{{idMascota}}",
+                    "reportes",
+                    "perdida"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"fecha\": \"{{$isoTimestamp}}\",\n  \"localidad\": \"CABA\",\n  \"provincia\": \"Ciudad Autónoma de Buenos Aires\",\n  \"pais\": \"Argentina\",\n  \"descripcion\": \"Aviso de prueba. Se perdió cerca de la plaza con un collar azul.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  const valor = pm.response.json().reportePerdida.reporteId;",
+                      "  pm.test(\"Se recibió idReportePerdida\", function () {",
+                      "    pm.expect(valor).to.exist;",
+                      "    pm.expect(String(valor)).to.not.equal(\"\");",
+                      "  });",
+                      "  if (valor != null && String(valor) !== \"\") pm.environment.set(\"idReportePerdida\", String(valor));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Resolver el aviso de pérdida",
+              "request": {
+                "method": "PATCH",
+                "url": {
+                  "raw": "{{baseUrl}}/reportes/{{idReportePerdida}}/estado",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "reportes",
+                    "{{idReportePerdida}}",
+                    "estado"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"estado\": \"resuelto\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"El aviso quedó resuelto\", function () {",
+                      "    pm.expect(pm.response.json().reporte.estado).to.equal(\"resuelto\");",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Crear reporte de animal encontrado",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/reportes",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "reportes"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"tipo\": \"encontrada\",\n  \"especie\": \"Perro\",\n  \"descripcion\": \"Aviso de prueba. Perro marrón encontrado en la plaza con collar.\",\n  \"localidad\": \"CABA\",\n  \"provincia\": \"Ciudad Autónoma de Buenos Aires\",\n  \"pais\": \"Argentina\",\n  \"fechaHecho\": \"{{$isoTimestamp}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", function () {",
+                      "  pm.response.to.have.status(201);",
+                      "});",
+                      "if (pm.response.code !== 201) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 201) {",
+                      "  const valor = pm.response.json().reporte.id;",
+                      "  pm.test(\"Se recibió idReporte\", function () {",
+                      "    pm.expect(valor).to.exist;",
+                      "    pm.expect(String(valor)).to.not.equal(\"\");",
+                      "  });",
+                      "  if (valor != null && String(valor) !== \"\") pm.environment.set(\"idReporte\", String(valor));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Buscar reportes abiertos",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/reportes?estado=abierto",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "reportes"
+                  ],
+                  "query": [
+                    {
+                      "key": "estado",
+                      "value": "abierto"
+                    }
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Listar mis reportes",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/reportes/mios",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "reportes",
+                    "mios"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Consultar reporte como visitante",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/reportes/{{idReporte}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "reportes",
+                    "{{idReporte}}"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Contacto por mascota",
+          "item": [
+            {
+              "name": "Enviar consulta por mascota",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/solicitudes",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "solicitudes"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"mascotaId\": \"{{idMascota}}\",\n  \"tipo\": \"consulta\",\n  \"mensaje\": \"Hola, quisiera consultar por esta mascota de prueba.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", function () {",
+                      "  pm.response.to.have.status(201);",
+                      "});",
+                      "if (pm.response.code !== 201) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 201) {",
+                      "  const valor = pm.response.json().id;",
+                      "  pm.test(\"Se recibió idSolicitud\", function () {",
+                      "    pm.expect(valor).to.exist;",
+                      "    pm.expect(String(valor)).to.not.equal(\"\");",
+                      "  });",
+                      "  if (valor != null && String(valor) !== \"\") pm.environment.set(\"idSolicitud\", String(valor));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Listar solicitudes de mascota como invitado",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/solicitudes",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "solicitudes"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Aceptar y compartir contacto de la mascota",
+              "request": {
+                "method": "PATCH",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/solicitudes/{{idSolicitud}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "solicitudes",
+                    "{{idSolicitud}}"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"decision\": \"aceptar\",\n  \"compartirContacto\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"El responsable autorizó compartir\", function () {",
+                      "    pm.expect(pm.response.json().compartirContacto).to.equal(true);",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Consultar contacto autorizado de la mascota",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/solicitudes/{{idSolicitud}}/contacto",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "solicitudes",
+                    "{{idSolicitud}}",
+                    "contacto"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"El invitado recibe el correo del titular\", function () {",
+                      "    pm.expect(pm.response.json().email).to.equal(pm.environment.get(\"emailPrueba\"));",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Revocar acceso al contacto de la mascota",
+              "request": {
+                "method": "DELETE",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/solicitudes/{{idSolicitud}}/contacto",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "solicitudes",
+                    "{{idSolicitud}}",
+                    "contacto"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Comprobar revocación del contacto de la mascota",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/solicitudes/{{idSolicitud}}/contacto",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "solicitudes",
+                    "{{idSolicitud}}",
+                    "contacto"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 403\", function () {",
+                      "  pm.response.to.have.status(403);",
+                      "});",
+                      "if (pm.response.code !== 403) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Enviar consulta por mascota para probar cancelación",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/solicitudes",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "solicitudes"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"mascotaId\": \"{{idMascota}}\",\n  \"tipo\": \"consulta\",\n  \"mensaje\": \"Hola, quisiera consultar por esta mascota de prueba.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", function () {",
+                      "  pm.response.to.have.status(201);",
+                      "});",
+                      "if (pm.response.code !== 201) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 201) {",
+                      "  const valor = pm.response.json().id;",
+                      "  pm.test(\"Se recibió idSolicitud\", function () {",
+                      "    pm.expect(valor).to.exist;",
+                      "    pm.expect(String(valor)).to.not.equal(\"\");",
+                      "  });",
+                      "  if (valor != null && String(valor) !== \"\") pm.environment.set(\"idSolicitud\", String(valor));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Cancelar consulta pendiente de mascota",
+              "request": {
+                "method": "DELETE",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/solicitudes/{{idSolicitud}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "solicitudes",
+                    "{{idSolicitud}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Contacto por reporte",
+          "item": [
+            {
+              "name": "Ofrecer ayuda con el reporte",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/reportes/solicitudes",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "reportes",
+                    "solicitudes"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reporteId\": \"{{idReporte}}\",\n  \"mensaje\": \"Hola, puedo ayudar con el reporte de prueba.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", function () {",
+                      "  pm.response.to.have.status(201);",
+                      "});",
+                      "if (pm.response.code !== 201) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 201) {",
+                      "  const valor = pm.response.json().id;",
+                      "  pm.test(\"Se recibió idSolicitudReporte\", function () {",
+                      "    pm.expect(valor).to.exist;",
+                      "    pm.expect(String(valor)).to.not.equal(\"\");",
+                      "  });",
+                      "  if (valor != null && String(valor) !== \"\") pm.environment.set(\"idSolicitudReporte\", String(valor));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Listar solicitudes de ayuda como invitado",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/reportes/solicitudes",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "reportes",
+                    "solicitudes"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Aceptar y compartir contacto del reporte",
+              "request": {
+                "method": "PATCH",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/reportes/solicitudes/{{idSolicitudReporte}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "reportes",
+                    "solicitudes",
+                    "{{idSolicitudReporte}}"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"decision\": \"aceptar\",\n  \"compartirContacto\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"El responsable autorizó compartir\", function () {",
+                      "    pm.expect(pm.response.json().compartirContacto).to.equal(true);",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Consultar contacto autorizado del reporte",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/reportes/solicitudes/{{idSolicitudReporte}}/contacto",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "reportes",
+                    "solicitudes",
+                    "{{idSolicitudReporte}}",
+                    "contacto"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"El invitado recibe el correo del titular\", function () {",
+                      "    pm.expect(pm.response.json().email).to.equal(pm.environment.get(\"emailPrueba\"));",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Revocar acceso al contacto del reporte",
+              "request": {
+                "method": "DELETE",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/reportes/solicitudes/{{idSolicitudReporte}}/contacto",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "reportes",
+                    "solicitudes",
+                    "{{idSolicitudReporte}}",
+                    "contacto"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Comprobar revocación del contacto del reporte",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/reportes/solicitudes/{{idSolicitudReporte}}/contacto",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "reportes",
+                    "solicitudes",
+                    "{{idSolicitudReporte}}",
+                    "contacto"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 403\", function () {",
+                      "  pm.response.to.have.status(403);",
+                      "});",
+                      "if (pm.response.code !== 403) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Ofrecer ayuda con el reporte para probar cancelación",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/reportes/solicitudes",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "reportes",
+                    "solicitudes"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reporteId\": \"{{idReporte}}\",\n  \"mensaje\": \"Hola, puedo ayudar con el reporte de prueba.\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", function () {",
+                      "  pm.response.to.have.status(201);",
+                      "});",
+                      "if (pm.response.code !== 201) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 201) {",
+                      "  const valor = pm.response.json().id;",
+                      "  pm.test(\"Se recibió idSolicitudReporte\", function () {",
+                      "    pm.expect(valor).to.exist;",
+                      "    pm.expect(String(valor)).to.not.equal(\"\");",
+                      "  });",
+                      "  if (valor != null && String(valor) !== \"\") pm.environment.set(\"idSolicitudReporte\", String(valor));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Cancelar solicitud de ayuda pendiente",
+              "request": {
+                "method": "DELETE",
+                "url": {
+                  "raw": "{{baseUrl}}/contacto/reportes/solicitudes/{{idSolicitudReporte}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "contacto",
+                    "reportes",
+                    "solicitudes",
+                    "{{idSolicitudReporte}}"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Cerrar reporte de animal encontrado",
+              "request": {
+                "method": "PATCH",
+                "url": {
+                  "raw": "{{baseUrl}}/reportes/{{idReporte}}/estado",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "reportes",
+                    "{{idReporte}}",
+                    "estado"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"estado\": \"resuelto\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.test(\"El reporte quedó resuelto\", function () {",
+                      "    pm.expect(pm.response.json().reporte.estado).to.equal(\"resuelto\");",
+                      "  });",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Limpieza de datos ficticios",
+          "item": [
+            {
+              "name": "Eliminar mascota de prueba",
+              "request": {
+                "method": "DELETE",
+                "url": {
+                  "raw": "{{baseUrl}}/mascotas/{{idMascota}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "mascotas",
+                    "{{idMascota}}"
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Cerrar sesión del invitado",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/logout",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "logout"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Comprobar que se cerró la sesión",
+              "request": {
+                "method": "GET",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "me"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 401\", function () {",
+                      "  pm.response.to.have.status(401);",
+                      "});",
+                      "if (pm.response.code !== 401) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Volver a iniciar sesión como invitado",
+              "request": {
+                "method": "POST",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/login",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "login"
+                  ]
+                },
+                "auth": {
+                  "type": "noauth"
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": {{json_emailInvitado}},\n  \"contrasena\": {{json_contrasenaInvitado}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  const datos = pm.response.json();",
+                      "  pm.test(\"La respuesta incluye una sesión y un usuario\", function () {",
+                      "    pm.expect(datos.sesion.token).to.be.a(\"string\").and.not.empty;",
+                      "    pm.expect(datos.usuario.id).to.be.a(\"number\");",
+                      "  });",
+                      "  pm.environment.set(\"tokenInvitado\", datos.sesion.token);",
+                      "  pm.environment.set(\"idUsuarioInvitado\", String(datos.usuario.id));",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Eliminar cuenta invitada de prueba",
+              "request": {
+                "method": "DELETE",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "me"
+                  ]
+                },
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{tokenInvitado}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"contrasena\": {{json_contrasenaInvitado}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  pm.environment.set(\"tokenInvitado\", \"\");",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Eliminar cuenta titular de prueba",
+              "request": {
+                "method": "DELETE",
+                "url": {
+                  "raw": "{{baseUrl}}/usuarios/me",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "usuarios",
+                    "me"
+                  ]
+                },
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"contrasena\": {{json_nuevaContrasenaPrueba}}\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", function () {",
+                      "  pm.response.to.have.status(200);",
+                      "});",
+                      "if (pm.response.code !== 200) {",
+                      "  pm.execution.setNextRequest(null);",
+                      "}",
+                      "if (pm.response.code === 200) {",
+                      "  for (const variable of [\"token\",\"tokenInvitado\",\"idUsuario\",\"idUsuarioInvitado\",\"idLugar\",\"idResena\",\"idMascota\",\"nombreFoto\",\"idReporte\",\"idReportePerdida\",\"idSolicitud\",\"idSolicitudReporte\",\"emailPrueba\",\"emailInvitado\",\"contrasenaPrueba\",\"contrasenaInvitado\",\"nuevaContrasenaPrueba\"]) pm.environment.set(variable, \"\");",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "description": "Ejecuta la carpeta completa en el orden indicado con Huellas local. Genera dos cuentas ficticias, practica los flujos entre ambas y elimina los datos generados."
+    },
+    {
+      "name": "Mi cuenta local",
+      "item": [
+        {
+          "name": "Iniciar sesión",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrlCuenta}}/usuarios/login",
+              "host": [
+                "{{baseUrlCuenta}}"
+              ],
+              "path": [
+                "usuarios",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": {{json_email}},\n  \"contrasena\": {{json_contrasena}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Configura email y contrasena en Huellas local. Usa la contraseña de Huellas. Se guarda tokenCuenta."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const datos = pm.response.json();",
+                  "  pm.test(\"La respuesta incluye una sesión y un usuario\", function () {",
+                  "    pm.expect(datos.sesion.token).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(datos.usuario.id).to.be.a(\"number\");",
+                  "  });",
+                  "  pm.environment.set(\"tokenCuenta\", datos.sesion.token);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ver mi perfil",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrlCuenta}}/usuarios/me",
+              "host": [
+                "{{baseUrlCuenta}}"
+              ],
+              "path": [
+                "usuarios",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCuenta}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cambiar contraseña",
+          "request": {
+            "method": "PATCH",
+            "url": {
+              "raw": "{{baseUrlCuenta}}/usuarios/me/contrasena",
+              "host": [
+                "{{baseUrlCuenta}}"
+              ],
+              "path": [
+                "usuarios",
+                "me",
+                "contrasena"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCuenta}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"contrasenaActual\": {{json_contrasena}},\n  \"nuevaContrasena\": {{json_nuevaContrasena}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const datos = pm.response.json();",
+                  "  pm.test(\"La respuesta incluye una sesión y un usuario\", function () {",
+                  "    pm.expect(datos.sesion.token).to.be.a(\"string\").and.not.empty;",
+                  "    pm.expect(datos.usuario.id).to.be.a(\"number\");",
+                  "  });",
+                  "  pm.environment.set(\"tokenCuenta\", datos.sesion.token);",
+                  "  pm.environment.set(\"contrasena\", pm.environment.get(\"nuevaContrasena\"));",
+                  "  pm.environment.set(\"nuevaContrasena\", \"\");",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cerrar sesión",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrlCuenta}}/usuarios/logout",
+              "host": [
+                "{{baseUrlCuenta}}"
+              ],
+              "path": [
+                "usuarios",
+                "logout"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenCuenta}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  pm.environment.set(\"tokenCuenta\", \"\");",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "description": "Solicitudes opcionales para la API que ya usas. Configura baseUrlCuenta, email y contrasena. Esta carpeta se ejecuta solicitud por solicitud."
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const raw = pm.request.body && pm.request.body.raw;",
+          "if (raw) {",
+          "  const campos = raw.matchAll(/[{][{]json_([a-zA-Z0-9_]+)[}][}]/g);",
+          "  for (const [, nombre] of campos) {",
+          "    pm.variables.set(\"json_\" + nombre, JSON.stringify(pm.environment.get(nombre) ?? \"\"));",
+          "  }",
+          "}"
+        ]
+      }
+    }
+  ]
+}

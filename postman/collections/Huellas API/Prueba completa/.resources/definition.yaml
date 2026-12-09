@@ -1,0 +1,3 @@
+$kind: collection
+description: Ejecuta la carpeta completa en el orden indicado con Huellas local. Genera dos cuentas ficticias, practica los flujos entre ambas y elimina los datos generados.
+order: 1000

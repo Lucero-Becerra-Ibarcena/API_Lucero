@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{baseUrl}}/usuarios/me/lugares-guardados"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () {
+        pm.response.to.have.status(200);
+      });
+      if (pm.response.code !== 200) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 200) {
+        pm.test("El lugar aparece entre los guardados", function () {
+          pm.expect(pm.response.json().lugarIds).to.include(Number(pm.environment.get("idLugar")));
+        });
+      }
+    language: text/javascript
+order: 12000

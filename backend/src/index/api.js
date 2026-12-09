@@ -1,9 +1,9 @@
 import { Router } from "express";
-import contactRoutes from "../modules/contact/routes.js";
-import petRoutes from "../modules/pets/routes.js";
-import placeRoutes from "../modules/places/routes.js";
-import reportRoutes from "../modules/reports/routes.js";
-import userRoutes from "../modules/users/routes.js";
+import contactRoutes from "../features/contact/routes.js";
+import petRoutes from "../features/pets/routes.js";
+import placeRoutes from "../features/places/routes.js";
+import reportRoutes from "../features/reports/routes.js";
+import userRoutes from "../features/users/routes.js";
 
 // Punto central para registrar módulos y prefijos de la API.
 const apiRoutes = Router();

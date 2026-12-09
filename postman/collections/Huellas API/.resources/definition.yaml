@@ -1,0 +1,19 @@
+$kind: collection
+description: API de Huellas. Ejecuta la carpeta Prueba completa con el entorno Huellas local y el servidor aislado indicado en postman/README.md. La carpeta Mi cuenta local permite iniciar sesión y administrar la contraseña en tu servidor habitual.
+scripts:
+  - type: http:beforeRequest
+    code: |-
+      const raw = pm.request.body && pm.request.body.raw;
+      if (raw) {
+        const campos = raw.matchAll(/[{][{]json_([a-zA-Z0-9_]+)[}][}]/g);
+        for (const [, nombre] of campos) {
+          pm.variables.set("json_" + nombre, JSON.stringify(pm.environment.get(nombre) ?? ""));
+        }
+      }
+    language: text/javascript
+auth:
+  - id: 354e3f79-f884-420b-86cf-7ae700473cb5
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{token}}"

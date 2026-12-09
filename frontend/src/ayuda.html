@@ -138,7 +138,7 @@
   "localidad": "CABA"
 }</code></pre>
       <p>
-        La contraseña debe tener al menos 12 caracteres. Se puede iniciar sesión
+            La contraseña debe tener entre 15 y 128 caracteres. Se puede iniciar sesión
         en <code>POST /usuarios/login</code>, ver el perfil en
         <code>GET /usuarios/me</code> y cerrar sesión en
         <code>POST /usuarios/logout</code>.
@@ -147,7 +147,7 @@
         El perfil se edita con <code>PATCH /usuarios/me</code>. Para cambiar la
         contraseña envía <code>PATCH /usuarios/me/contrasena</code> con
         <code>contrasenaActual</code> y <code>nuevaContrasena</code>; la nueva
-        debe tener al menos 12 caracteres. La cuenta se elimina con
+            debe tener entre 15 y 128 caracteres. La cuenta se elimina con
         <code>DELETE /usuarios/me</code> y la contraseña actual en el cuerpo
         JSON. Los perfiles de mascotas compartidos pasan a otra persona
         responsable activa; si no hay otra, se eliminan junto con sus avisos.
@@ -339,6 +339,19 @@
         <code>GET /lugares/ID</code>, editarlo con
         <code>PUT /lugares/ID</code> o eliminarlo con
         <code>DELETE /lugares/ID</code>.
+      </p>
+      <p>
+        Si iniciaste sesión, puedes marcar un lugar para guardarlo en tu cuenta
+        con <code>PUT /usuarios/me/lugares-guardados/ID</code>, listar tus marcas
+        con <code>GET /usuarios/me/lugares-guardados</code> y quitarlas con
+        <code>DELETE /usuarios/me/lugares-guardados/ID</code>. Como visitante,
+        las marcas quedan guardadas en ese navegador.
+      </p>
+      <p>
+        El mapa dentro de Huellas usa OpenStreetMap. Los enlaces de búsqueda y
+        ruta abren Google Maps; la navegación puede usar el GPS del teléfono y
+        no necesita una clave de API. Consulta la
+        <a href="https://developers.google.com/maps/documentation/urls/get-started" target="_blank" rel="noopener noreferrer">guía oficial de Maps URLs</a>.
       </p>
     </section>
 

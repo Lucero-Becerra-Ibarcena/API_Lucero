@@ -1,0 +1,48 @@
+name: Huellas local
+values:
+  - key: baseUrl
+    value: 'http://127.0.0.1:3001'
+  - key: baseUrlCuenta
+    value: 'http://localhost:3000'
+  - key: email
+    value: ''
+  - key: contrasena
+    value: ''
+  - key: nuevaContrasena
+    value: ''
+  - key: tokenCuenta
+    value: ''
+  - key: emailPrueba
+    value: ''
+  - key: emailInvitado
+    value: ''
+  - key: contrasenaPrueba
+    value: ''
+  - key: contrasenaInvitado
+    value: ''
+  - key: nuevaContrasenaPrueba
+    value: ''
+  - key: token
+    value: ''
+  - key: tokenInvitado
+    value: ''
+  - key: idUsuario
+    value: ''
+  - key: idUsuarioInvitado
+    value: ''
+  - key: idLugar
+    value: ''
+  - key: idResena
+    value: ''
+  - key: idMascota
+    value: ''
+  - key: nombreFoto
+    value: ''
+  - key: idReporte
+    value: ''
+  - key: idReportePerdida
+    value: ''
+  - key: idSolicitud
+    value: ''
+  - key: idSolicitudReporte
+    value: ''

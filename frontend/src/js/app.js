@@ -16,11 +16,21 @@ import {
   statusLabel,
 } from "./ui.js";
 import { icon } from "./icons.js";
+import { togglePassword } from "./password-fields.js";
+import {
+  MAX_PHOTOS,
+  MAX_PHOTO_BYTES,
+  PHOTO_TYPES,
+  selectedPhotos,
+  showSelectedPhotos,
+} from "./pet-photos.js";
 import { disposeControls, enhanceControls } from "./controls.js";
 import {
   disposeServiceMaps,
   mountServiceLocationPicker,
   mountServicesDirectoryMap,
+  setMapFeedback,
+  updateServiceMapPlaceSaved,
 } from "./services-map.js";
 
 // Estado compartido de navegación, sesión y datos de las pantallas.
@@ -29,6 +39,7 @@ const modal = document.querySelector("#modal");
 const modalContent = document.querySelector("#modal-content");
 const notice = document.querySelector("#notice");
 const FAVORITES_KEY = "huellas.favoritos";
+const SAVED_PLACES_KEY = "huellas.lugares-guardados";
 
 // Favoritos locales de visitantes; las cuentas los guardan en el servidor.
 function readFavorites() {
@@ -58,6 +69,35 @@ function clearGuestFavorites() {
   }
 }
 
+function readGuestSavedPlaces() {
+  try {
+    const value = JSON.parse(localStorage.getItem(SAVED_PLACES_KEY) || "[]");
+    return new Set(
+      Array.isArray(value)
+        ? value.map(String).filter((id) => /^\d+$/.test(id))
+        : [],
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+function saveGuestSavedPlaces() {
+  try {
+    localStorage.setItem(SAVED_PLACES_KEY, JSON.stringify([...state.savedPlaceIds]));
+  } catch {
+    showNotice("No se pudieron guardar los lugares en este navegador.", true);
+  }
+}
+
+function clearGuestSavedPlaces() {
+  try {
+    localStorage.removeItem(SAVED_PLACES_KEY);
+  } catch {
+    // La cuenta ya queda sincronizada aunque el navegador bloquee su caché.
+  }
+}
+
 // Datos temporales compartidos entre las vistas de la aplicación.
 const state = {
   view: "inicio",
@@ -75,7 +115,12 @@ const state = {
   searchResults: null,
   searchFilters: {},
   serviceFilters: {},
+  serviceFiltersOpen: false,
+  serviceMapView: {},
+  serviceListOpen: false,
+  showSavedPlacesOnly: false,
   favorites: readFavorites(),
+  savedPlaceIds: readGuestSavedPlaces(),
   selectedPetId: null,
   petTab: "informacion",
   previousView: "inicio",
@@ -83,14 +128,13 @@ const state = {
   publishDraft: {},
   pendingAction: "",
   routePet: null,
-  publishPhotoFiles: [],
+  publishPhotoSelection: [],
   publishPhotosUploaded: [],
 };
 
 // Quita acciones de gestión de servicios cuando la sesión deja de ser válida.
 function limpiarPropiedadServicios() {
   state.places = state.places.map((place) => ({ ...place, propio: false }));
-  state.allPlaces = state.places;
 }
 
 // Mapa de rutas visibles y filtros admitidos en la URL.
@@ -122,6 +166,7 @@ const searchFields = [
   "localidad",
   "pais",
 ];
+const serviceFilterFields = ["categoria", "localidad", "pais"];
 
 // Navegación: convierte el estado actual en URL y restaura vistas desde ella.
 function routePathForState() {
@@ -139,7 +184,7 @@ function routePathForState() {
     }
   }
   if (state.view === "servicios") {
-    for (const field of ["categoria", "localidad", "pais"]) {
+    for (const field of serviceFilterFields) {
       const value = state.serviceFilters[field];
       if (value !== undefined && String(value).trim())
         params.set(field, String(value).trim());
@@ -208,7 +253,7 @@ function readRoute() {
   if (view === "servicios") {
     const params = new URLSearchParams(location.search);
     state.serviceFilters = Object.fromEntries(
-      ["categoria", "localidad", "pais"]
+      serviceFilterFields
         .filter((field) => params.has(field))
         .map((field) => [field, params.get(field)]),
     );
@@ -245,13 +290,6 @@ async function loadRouteData() {
       if (kind === "buscar") state.searchResults = pets;
       else state.adoptions = pets.filter((pet) => !pet.reportePerdida);
     }
-  } else if (state.view === "servicios") {
-    const params = new URLSearchParams();
-    for (const field of ["categoria", "localidad", "pais"]) {
-      const value = state.serviceFilters[field];
-      if (value) params.set(field, value);
-    }
-    state.places = await api(`/lugares${params.size ? `?${params}` : ""}`);
   } else if (state.view === "ficha" && state.selectedPetId) {
     const cached = [
       ...state.ownPets,
@@ -634,8 +672,22 @@ function serviceIcon(category = "") {
   );
 }
 
+function normalizeServiceFilter(value) {
+  return String(value ?? "").trim().toLocaleLowerCase("es").normalize("NFD").replace(/\p{M}/gu, "");
+}
+
+function filteredServicePlaces() {
+  const filters = serviceFilterFields.map(field => [field, normalizeServiceFilter(state.serviceFilters[field])])
+    .filter(([, value]) => value);
+  return state.places.filter(place =>
+    (!state.showSavedPlacesOnly || state.savedPlaceIds.has(String(place.id))) &&
+    filters.every(([field, value]) => normalizeServiceFilter(place[field]).includes(value))
+  );
+}
+
 function servicesView() {
   const filters = state.serviceFilters;
+  const visiblePlaces = filteredServicePlaces();
   const categories = [
     "veterinaria",
     "guardia",
@@ -662,7 +714,7 @@ function servicesView() {
     pet_friendly: "Lugar pet friendly",
     otro: "Otro",
   };
-  const cards = state.places
+  const cards = visiblePlaces
     .map((place) => {
       const rawLatitude = place.ubicacion?.latitud;
       const rawLongitude = place.ubicacion?.longitud;
@@ -682,14 +734,14 @@ function servicesView() {
         longitude >= -180 &&
         longitude <= 180;
       const mapUrl = hasCoordinates
-        ? `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`
+        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${latitude},${longitude}`)}`
         : "";
       const phone = typeof place.telefono === "string" ? place.telefono : "";
       const phoneHref = phone.replace(/[^\d+]/g, "");
       const email = typeof place.email === "string" ? place.email.trim() : "";
       const links = [
         mapUrl
-          ? `<a href="${esc(mapUrl)}" target="_blank" rel="noopener noreferrer">Abrir mapa ${icon("arrowUpRight")}</a>`
+          ? `<a href="${esc(mapUrl)}" target="_blank" rel="noopener noreferrer">Ver en Google Maps ${icon("arrowUpRight")}</a>`
           : "",
         place.comoLlegarUrl
           ? `<a href="${esc(place.comoLlegarUrl)}" target="_blank" rel="noopener noreferrer">Cómo llegar ${icon("arrowUpRight")}</a>`
@@ -717,6 +769,8 @@ function servicesView() {
       const ownerActions = place.propio
         ? `<button class="button button-cream button-small" data-action="edit-service" data-id="${esc(place.id)}">Editar</button><button class="button button-danger-soft button-delete button-small" data-action="delete-service" data-id="${esc(place.id)}">Eliminar</button>`
         : "";
+      const isSaved = state.savedPlaceIds.has(String(place.id));
+      const saveAction = `<button class="button button-outline button-small place-save-toggle" type="button" data-action="toggle-place-save" data-id="${esc(place.id)}" aria-pressed="${isSaved}">${isSaved ? "Quitar marca" : "Guardar lugar"}</button>`;
       return `<article class="service-card">
         <span class="service-icon">${serviceIcon(place.categoria)}</span>
         <div class="service-copy">
@@ -730,7 +784,7 @@ function servicesView() {
             </span>
           </div>
           <div class="service-review-card-row"><span class="service-review-rating" aria-label="${place.resenas?.cantidad ? `${place.resenas.promedio} de 5 estrellas` : "Sin reseñas todavía"}">${place.resenas?.cantidad ? `★ ${esc(place.resenas.promedio)} <small>(${esc(place.resenas.cantidad)})</small>` : "Sin reseñas todavía"}</span><button class="button button-outline button-small" type="button" data-action="open-service-reviews" data-id="${esc(place.id)}">Ver reseñas y opinar</button></div>
-          ${links || focusAction ? `<div class="service-actions">${links}${focusAction}</div>` : ""}
+          <div class="service-actions">${links}${focusAction}${saveAction}</div>
           ${ownerActions ? `<div class="service-owner-actions">${ownerActions}</div>` : ""}
         </div>
       </article>`;
@@ -742,26 +796,44 @@ function servicesView() {
         `<span class="service-map-legend-item"><span class="service-map-legend-icon service-map-legend-icon--${category.replace(/_/g, "-")}">${serviceIcon(category)}</span>${esc(categoryLabels[category])}</span>`,
     )
     .join("");
-  return `${sectionHeader("CERCA DE TU COMUNIDAD", "Servicios para ellos", "Encuentra veterinarias, tiendas, plazas, espacios pet friendly y más. Los puntos comunitarios aparecen identificados hasta ser verificados.", `<button class="button button-primary" data-action="${state.user ? "add-service" : "open-signup"}">${icon("plus")} Agregar lugar</button>`)}
-    <form class="search-panel" data-form="search-services"><div class="search-control"><label for="service-category">Tipo de servicio</label><select id="service-category" name="categoria"><option value="" ${!filters.categoria ? "selected" : ""}>Todos</option>${categories.map((item) => `<option value="${item}" ${filters.categoria === item ? "selected" : ""}>${esc(categoryLabels[item])}</option>`).join("")}</select></div><div class="search-control"><label for="service-city">Localidad</label><input id="service-city" name="localidad" placeholder="Ciudad o barrio" value="${esc(filters.localidad || "")}"></div><div class="search-control"><label for="service-country">País</label><input id="service-country" name="pais" placeholder="País" value="${esc(filters.pais || "")}"></div><button class="button button-primary search-submit">Filtrar ${icon("search")}</button></form>
-    <div class="services-directory-layout">
-    <section class="services-explorer" aria-labelledby="services-map-title">
-      <div class="services-explorer-heading"><div><span class="eyebrow">EXPLORÁ POR ZONA</span><h2 id="services-map-title">Mapa de servicios</h2><p>Todos los lugares de esta búsqueda, ubicados por categoría.</p></div><span class="service-map-count">${state.places.length} ${state.places.length === 1 ? "lugar" : "lugares"}</span></div>
-      <div class="services-map-toolbar">
-        <form class="services-map-search" data-service-map-search role="search"><label class="visually-hidden" for="services-map-search-input">Buscar zona o dirección</label><input id="services-map-search-input" name="ubicacion" type="search" autocomplete="off" placeholder="Buscar dirección, barrio o ciudad"><button class="button button-primary" type="submit">Buscar zona</button></form>
-        <button class="button button-cream" type="button" data-services-map-location>Mi ubicación</button>
-        <button class="button button-outline" type="button" data-services-map-fit>Ver todos</button>
+  const extraFilterCount = Number(Boolean(filters.localidad?.trim())) +
+    Number(Boolean(filters.pais?.trim())) + Number(state.showSavedPlacesOnly);
+  const hasFilters = Boolean(filters.categoria || extraFilterCount);
+  const hasCustomCategory = filters.categoria && !categories.includes(filters.categoria);
+  return `${sectionHeader("", "Servicios para ellos", "Encontrá veterinarias, plazas y otros lugares para tu mascota.", `<button class="button button-primary" data-action="${state.user ? "add-service" : "open-signup"}">${icon("plus")} Agregar lugar</button>`)}
+    <section class="services-explorer services-map-explorer" aria-labelledby="services-map-title">
+      <h2 class="visually-hidden" id="services-map-title">Mapa y lugares de la comunidad</h2>
+      <div class="services-map-controls">
+        <div class="services-map-toolbar">
+          <form class="services-map-search" data-service-map-search role="search"><label class="visually-hidden" for="services-map-search-input">Buscar una zona</label><input id="services-map-search-input" name="ubicacion" type="search" autocomplete="off" placeholder="Dirección, barrio o ciudad" value="${esc(state.serviceMapView.query || "")}"><button class="button button-primary" type="submit">Buscar zona</button></form>
+          <div class="search-control services-type-control"><label for="service-category">Tipo de lugar</label><select id="service-category" data-service-category><option value="" ${!filters.categoria ? "selected" : ""}>Todos los lugares</option>${hasCustomCategory ? `<option value="${esc(filters.categoria)}" selected>${esc(filters.categoria)}</option>` : ""}${categories.map((item) => `<option value="${item}" ${filters.categoria === item ? "selected" : ""}>${esc(categoryLabels[item])}</option>`).join("")}</select></div>
+        </div>
+        <div class="services-map-actions">
+          <button class="button button-cream button-small" type="button" data-services-map-location>${icon("location")} Mi ubicación</button>
+          <button class="button button-outline button-small" type="button" data-services-map-fit>Centrar mapa</button>
+          <button class="button button-outline button-small" type="button" data-action="toggle-services-list" aria-controls="services-results-panel" aria-expanded="${state.serviceListOpen}">${state.serviceListOpen ? "Ocultar lista" : "Ver lista"} · ${visiblePlaces.length}</button>
+          ${hasFilters ? '<button class="button button-quiet button-small" type="button" data-action="clear-service-filters">Limpiar filtros</button>' : ""}
+        </div>
+        <details class="services-filter-details" ${state.serviceFiltersOpen ? "open" : ""}>
+          <summary>Más filtros${extraFilterCount ? ` · ${extraFilterCount} ${extraFilterCount === 1 ? "activo" : "activos"}` : ""}</summary>
+          <form class="services-extra-filters" data-form="search-services">
+            <div class="search-control"><label for="service-city">Localidad</label><input id="service-city" name="localidad" value="${esc(filters.localidad || "")}" placeholder="Ciudad o barrio"></div>
+            <div class="search-control"><label for="service-country">País</label><input id="service-country" name="pais" value="${esc(filters.pais || "")}"></div>
+            <label class="check-row"><input name="guardados" type="checkbox" ${state.showSavedPlacesOnly ? "checked" : ""}> Solo guardados</label>
+            <button class="button button-primary button-small" type="submit">Aplicar filtros</button>
+          </form>
+        </details>
       </div>
-      <p class="services-map-feedback" data-service-map-feedback aria-live="polite">Explora el mapa, busca una zona o usa tu ubicación actual.</p>
-      <div id="services-directory-map" class="services-map-canvas" role="application" aria-label="Mapa interactivo de servicios registrados"></div>
-      <div class="services-map-legend" aria-label="Categorías del mapa">${legend}</div>
-      <p class="services-map-note">Toca un marcador para ver el lugar y cómo llegar. Mapa y búsqueda de direcciones: OpenStreetMap.</p>
-    </section>
-    <section class="services-results" aria-labelledby="services-results-title">
-      <div class="services-results-heading"><div><span class="eyebrow">DIRECTORIO COMUNITARIO</span><h2 id="services-results-title">Lugares para visitar</h2></div><span class="service-results-count">${state.places.length} ${state.places.length === 1 ? "resultado" : "resultados"}</span></div>
-      <div class="service-list">${cards || emptyState({ icon: "mapPin", title: "Todavía no hay servicios", text: "Prueba otra localidad o agrega una veterinaria, tienda, plaza o lugar pet friendly para ayudar a tu zona." })}</div>
-    </section>
-    </div>`;
+      <div class="services-map-stage">
+        <div id="services-directory-map" class="services-map-canvas" role="application" aria-label="Mapa interactivo de servicios registrados"></div>
+        <p class="services-map-feedback" data-service-map-feedback aria-live="polite">Explora el mapa, busca una zona o usa tu ubicación actual.</p>
+        <section id="services-results-panel" class="services-results" aria-labelledby="services-results-title" ${state.serviceListOpen ? "" : "hidden"}>
+          <div class="services-results-heading"><h2 id="services-results-title">${state.showSavedPlacesOnly ? "Lugares guardados" : "Lugares"}</h2><span class="service-results-count">${visiblePlaces.length}</span></div>
+          <div class="service-list">${cards || emptyState({ icon: "mapPin", title: "No hay lugares con estos filtros", text: "Prueba otro tipo de lugar o limpia los filtros para ampliar la búsqueda." })}</div>
+        </section>
+      </div>
+      <details class="services-map-key"><summary>Leyenda del mapa</summary><div class="services-map-legend" aria-label="Categorías del mapa">${legend}</div></details>
+    </section>`;
 }
 
 function ownView() {
@@ -979,6 +1051,8 @@ function render(historyMode = "auto") {
   shell.classList.toggle("is-pet-detail", state.view === "ficha");
   document.body.classList.toggle("is-publishing", state.view === "publicar");
   document.body.classList.toggle("is-pet-detail", state.view === "ficha");
+  const serviceFilterPanel = content.querySelector(".services-filter-details");
+  if (serviceFilterPanel) state.serviceFiltersOpen = serviceFilterPanel.open;
   const views = {
     inicio: () => (state.user ? dashboardView() : homeView()),
     buscar: searchView,
@@ -1000,18 +1074,17 @@ function render(historyMode = "auto") {
   enhanceControls(content);
   cargarFotos(content);
   if (state.view === "servicios")
-    mountServicesDirectoryMap(content, state.places);
+    mountServicesDirectoryMap(
+      content,
+      filteredServicePlaces(),
+      state.savedPlaceIds,
+      state.serviceMapView,
+    );
   const publishPhotoInput = content.querySelector(
     'form[data-form="publish-notice"] input[name="fotosArchivos"]',
   );
-  if (
-    publishPhotoInput &&
-    state.publishPhotoFiles.length > 0 &&
-    typeof DataTransfer === "function"
-  ) {
-    const transfer = new DataTransfer();
-    state.publishPhotoFiles.forEach((file) => transfer.items.add(file));
-    publishPhotoInput.files = transfer.files;
+  if (publishPhotoInput) {
+    showSelectedPhotos(publishPhotoInput, state.publishPhotoSelection);
     if (state.publishPhotosUploaded.length > 0) {
       publishPhotoInput.form.dataset.fotosSubidas = JSON.stringify(
         state.publishPhotosUploaded,
@@ -1036,13 +1109,13 @@ async function reloadPublic() {
   );
   state.animalReports = reports.filter((report) => report.tipo !== "perdida");
   state.places = places;
-  state.allPlaces = places;
 }
 
 async function reloadPrivate() {
   if (!hasToken()) {
     state.user = null;
     state.favorites = readFavorites();
+    state.savedPlaceIds = readGuestSavedPlaces();
     state.ownPets = [];
     state.requests = [];
     state.invitations = [];
@@ -1058,6 +1131,7 @@ async function reloadPrivate() {
     myReports,
     reportRequests,
     savedFavorites,
+    savedPlaces,
   ] = await Promise.all([
     api("/usuarios/me"),
     api("/mascotas/propias"),
@@ -1066,6 +1140,7 @@ async function reloadPrivate() {
     api("/reportes/mios"),
     api("/contacto/reportes/solicitudes"),
     api("/usuarios/me/favoritos"),
+    api("/usuarios/me/lugares-guardados"),
   ]);
   let favoriteIds = savedFavorites.mascotaIds;
   const previousBrowserFavorites = [...readFavorites()];
@@ -1085,6 +1160,18 @@ async function reloadPrivate() {
   }
   clearGuestFavorites();
   state.favorites = new Set(favoriteIds);
+  let savedPlaceIds = savedPlaces.lugarIds.map(String);
+  const guestSavedPlaces = [...readGuestSavedPlaces()];
+  if (guestSavedPlaces.length > 0) {
+    const mergedPlaces = [...new Set([...savedPlaceIds, ...guestSavedPlaces])];
+    const importedPlaces = await api("/usuarios/me/lugares-guardados", {
+      method: "POST",
+      body: JSON.stringify({ lugarIds: mergedPlaces }),
+    });
+    savedPlaceIds = importedPlaces.lugarIds.map(String);
+  }
+  clearGuestSavedPlaces();
+  state.savedPlaceIds = new Set(savedPlaceIds);
   state.user = profile.usuario;
   state.ownPets = pets;
   state.requests = requests;
@@ -1104,6 +1191,7 @@ async function refreshAll() {
       clearSession();
       state.user = null;
       state.favorites = readFavorites();
+      state.savedPlaceIds = readGuestSavedPlaces();
       limpiarPropiedadServicios();
       state.ownPets = [];
       state.requests = [];
@@ -1118,22 +1206,33 @@ async function refreshAll() {
 }
 
 // Diálogos de cuenta, edición de mascotas, avisos y servicios.
-function authDialog(mode = "login") {
+function authDialog(mode = "login", email = "", message = "") {
   const signup = mode === "signup";
   const continuingContact = state.pendingAction.startsWith("contact|") || state.pendingAction.startsWith("report-contact|");
   const intro = continuingContact
     ? "Inicia sesión para continuar con tu mensaje. Tus datos de contacto no se comparten sin tu autorización."
     : signup
       ? "Con una cuenta puedes cuidar tus perfiles, publicar avisos y compartir responsabilidades."
-      : "Inicia sesión para administrar mascotas y mensajes.";
-  openModal(`<div class="modal-inner"><p class="modal-kicker">${signup ? "SÚMATE A LA RED" : "QUÉ BUENO VERTE"}</p><h2>${signup ? "Crea tu cuenta" : "Ingresa a Huellas"}</h2><p class="modal-intro">${intro}</p>
+      : "Ingresa con el correo y la contraseña de tu cuenta de Huellas.";
+  openModal(`<div class="modal-inner"><h2>${signup ? "Crea tu cuenta" : "Iniciar sesión"}</h2><p class="modal-intro">${intro}</p>
+    ${message ? `<p class="auth-status" role="status">${esc(message)}</p>` : ""}
     <form data-form="${signup ? "signup" : "login"}"><div class="form-grid">
       ${signup ? '<div class="field full"><label for="auth-name">Tu nombre</label><input id="auth-name" name="nombre" required autocomplete="name" placeholder="Nombre y apellido"></div>' : ""}
-      <div class="field full"><label for="auth-email">Email</label><input id="auth-email" name="email" type="email" required autocomplete="email" placeholder="vos@ejemplo.com"></div>
-      <div class="field full"><label for="auth-password">Contraseña</label><input id="auth-password" name="contrasena" type="password" required minlength="${signup ? 12 : 1}" maxlength="128" autocomplete="${signup ? "new-password" : "current-password"}" placeholder="${signup ? "Al menos 12 caracteres" : "Tu contraseña"}">${signup ? '<span class="help-text">Usa una frase larga y única, de al menos 12 caracteres.</span>' : ""}</div>
+      <div class="field full"><label for="auth-email">Correo electrónico</label><input id="auth-email" name="email" type="email" value="${esc(email)}" required autocomplete="${signup ? "email" : "username"}" inputmode="email" autocapitalize="none" placeholder="vos@ejemplo.com"></div>
+      <div class="field full"><label for="auth-password">Contraseña</label><div class="password-control"><input id="auth-password" name="contrasena" type="password" required minlength="${signup ? 15 : 1}" maxlength="128" autocomplete="${signup ? "new-password" : "current-password"}" placeholder="${signup ? "Al menos 15 caracteres" : "Tu contraseña"}"><button type="button" class="password-toggle" data-action="toggle-password" aria-controls="auth-password" aria-label="Mostrar contraseña">Mostrar</button></div>${signup ? '<span class="help-text">Usa una frase larga y única, de al menos 15 caracteres.</span>' : ""}</div>
       ${signup ? '<div class="field"><label for="auth-country">País (opcional)</label><input id="auth-country" name="pais" autocomplete="country-name" placeholder="Argentina"></div><div class="field"><label for="auth-city">Localidad (opcional)</label><input id="auth-city" name="localidad" autocomplete="address-level2" placeholder="Buenos Aires"></div>' : ""}
-    </div><p class="modal-error" data-error hidden></p><div class="form-footer"><button type="button" class="button button-cream" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">${signup ? "Crear cuenta" : "Ingresar"} ${icon("arrowRight")}</button></div></form>
+    </div>${signup ? "" : '<button type="button" class="auth-link" data-action="forgot-password">¿Olvidaste tu contraseña?</button>'}<p class="modal-error" data-error role="alert" hidden></p><div class="form-footer"><button type="button" class="button button-cream" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">${signup ? "Crear cuenta" : "Ingresar"} ${icon("arrowRight")}</button></div></form>
     <div class="form-switch">${signup ? "¿Ya tienes cuenta?" : "¿Primera vez acá?"} <button type="button" data-action="${signup ? "open-login" : "open-signup"}">${signup ? "Ingresar" : "Crear una cuenta"}</button></div></div>`);
+}
+
+function forgotPasswordDialog(email = "") {
+  openModal(`<div class="modal-inner"><h2>Recuperar contraseña</h2>
+    <p class="modal-intro">Escribe el correo de tu cuenta para recibir un enlace de recuperación.</p>
+    <form data-form="forgot-password">
+      <div class="field"><label for="recovery-email">Correo electrónico</label><input id="recovery-email" name="email" type="email" value="${esc(email)}" required maxlength="254" autocomplete="email" inputmode="email" autocapitalize="none"></div>
+      <p class="modal-error" data-error role="alert" hidden></p>
+      <div class="form-footer"><button type="button" class="button button-cream" data-action="back-to-login">Volver</button><button class="button button-primary" type="submit">Enviar enlace</button></div>
+    </form></div>`);
 }
 
 function petDialog(pet = null) {
@@ -1189,7 +1288,7 @@ function petDialog(pet = null) {
         <div class="field full"><label for="pet-health-notes">Notas de salud</label><textarea id="pet-health-notes" name="observacionesSalud" placeholder="Cuidados o antecedentes que quieras recordar">${esc(pet?.salud?.observaciones || "")}</textarea></div>
       </div></details>
       <div class="field full"><label for="pet-description">Descripción</label><textarea id="pet-description" name="descripcion" placeholder="Cuéntanos algo más sobre tu mascota">${value("descripcion")}</textarea></div>
-      <div class="field full pet-photo-field"><label for="pet-photos">Fotos de la mascota (opcional)</label><input id="pet-photos" name="fotosArchivos" type="file" accept="image/jpeg,image/png,image/webp" multiple><span class="help-text">JPG, PNG o WebP · hasta 5 fotos de 5 MB cada una.</span>${existingPhotos.length ? `<div class="pet-photo-preview" aria-label="Fotos guardadas">${existingPhotos.map((url, index) => `<img data-photo-url="${esc(url)}" alt="Foto ${index + 1} de ${esc(pet.nombre)}" loading="lazy">`).join("")}</div>` : ""}</div>
+      <div class="field full pet-photo-field"><label for="pet-photos">Fotos de la mascota (opcional)</label><input id="pet-photos" name="fotosArchivos" type="file" accept="image/jpeg,image/png,image/webp" multiple><span class="help-text">JPG, PNG o WebP · hasta 5 fotos de 5 MB cada una.</span><div class="photo-selection" data-photo-selection hidden></div>${existingPhotos.length ? `<div class="pet-photo-preview" aria-label="Fotos guardadas">${existingPhotos.map((url, index) => `<img data-photo-url="${esc(url)}" alt="Foto ${index + 1} de ${esc(pet.nombre)}" loading="lazy">`).join("")}</div>` : ""}</div>
       <div class="field full"><label class="check-row"><input type="checkbox" name="publicar" ${pet?.publicar ? "checked" : ""}><span>Publicar el perfil para que aparezca en búsquedas. Los datos personales y de contacto siguen privados. Refugio, tránsito y adopción se publican para que la comunidad los encuentre.</span></label></div>
     </div><p class="modal-error" data-error hidden></p><div class="form-footer"><button type="button" class="button button-cream" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">${editing ? "Guardar cambios" : "Guardar perfil"} ${icon("arrowRight")}</button></div></form></div>`);
 }
@@ -1228,23 +1327,16 @@ function publicPetDialog(petId) {
 }
 
 function petDetailView() {
-  const pet = [
-    ...state.ownPets,
-    ...state.pets,
-    ...state.lost,
-    ...state.adoptions,
-    ...(state.searchResults || []),
-    ...(state.routePet ? [state.routePet] : []),
-  ].find((item) => item.id === state.selectedPetId);
+  const pet = buscarMascotaEnEstado(state.selectedPetId);
   if (!pet)
     return `${sectionHeader("FICHA", "No encontramos esta mascota", "Vuelve a la búsqueda e inténtalo otra vez.", '<button class="button button-cream" data-action="back-from-pet">Volver</button>')}`;
   const isMine = state.ownPets.some((item) => item.id === pet.id);
   const photos = Array.isArray(pet.fotos)
     ? pet.fotos.map((foto) => photoUrl({ fotos: [foto] })).filter(Boolean)
     : [];
-  const coverPhoto = photos[0]
-    ? `<img data-photo-url="${esc(photos[0])}" alt="Foto de ${esc(pet.nombre)}" loading="lazy">`
-    : `<div class="photo-empty">${icon("paw")}<span>Aún no hay fotos</span></div>`;
+  const photoButton = (url, index) => `<button type="button" class="${index === 0 ? "pet-detail-photo" : "pet-detail-thumbnail"}" data-action="enlarge-pet-photo" aria-label="Ampliar foto ${index + 1} de ${esc(pet.nombre)}"><img data-photo-url="${esc(url)}" alt="Foto ${index + 1} de ${esc(pet.nombre)}" loading="lazy"></button>`;
+  const coverPhoto = photos[0] ? photoButton(photos[0], 0)
+    : `<div class="pet-detail-photo photo-empty">${icon("paw")}<span>Aún no hay fotos</span></div>`;
   const locationText =
     [
       pet.reportePerdida?.localidad,
@@ -1256,15 +1348,17 @@ function petDetailView() {
     [pet.ubicacion?.localidad, pet.ubicacion?.provincia, pet.ubicacion?.pais]
       .filter(Boolean)
       .join(", ");
+  const age = pet.edad == null
+    ? ""
+    : `${pet.edad} ${Number(pet.edad) === 1 ? "año" : "años"}`;
+  const birthDate = /^\d{4}-\d{2}-\d{2}$/.test(pet.fechaNacimiento)
+    ? pet.fechaNacimiento.split("-").reverse().join("/")
+    : "";
   const facts = [
     ["Especie", pet.especie],
     ["Raza", pet.raza],
-    [
-      "Edad",
-      pet.edad === undefined
-        ? ""
-        : `${pet.edad} ${Number(pet.edad) === 1 ? "año" : "años"}`,
-    ],
+    ["Edad", age],
+    ["Nacimiento", birthDate],
     ["Sexo", pet.sexo],
     ["Tamaño", pet.tamano],
     [
@@ -1272,8 +1366,12 @@ function petDetailView() {
       Array.isArray(pet.colores) ? pet.colores.join(", ") : pet.color,
     ],
     ["Ubicación aproximada", locationText],
-  ];
-  const infoContent = `<dl class="public-pet-details">${facts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value || "Sin informar")}</dd></div>`).join("")}</dl>
+    ...(isMine ? [
+      ["Temperamento", pet.comportamiento?.temperamento],
+      ["Convivencia", pet.comportamiento?.convivencia],
+    ] : []),
+  ].filter(([, value]) => Boolean(value));
+  const infoContent = `<dl class="public-pet-details">${facts.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>
     ${pet.reportePerdida?.descripcion ? `<section class="public-pet-notes"><h3>Información del aviso</h3><p>${esc(pet.reportePerdida.descripcion)}</p></section>` : ""}
     ${pet.senasParticulares ? `<section class="public-pet-notes"><h3>Señas particulares</h3><p>${esc(pet.senasParticulares)}</p></section>` : ""}
     ${pet.descripcion ? `<section class="public-pet-notes"><h3>Sobre ${esc(pet.nombre)}</h3><p>${esc(pet.descripcion)}</p></section>` : ""}`;
@@ -1321,11 +1419,16 @@ function petDetailView() {
         : infoContent;
   return `<section class="pet-detail-page">
     <div class="pet-detail-topbar"><button class="icon-button" data-action="back-from-pet" aria-label="Volver">${icon("arrowRight")}</button><strong>Ficha de mascota</strong><button class="favorite-toggle ${state.favorites.has(pet.id) ? "is-saved" : ""}" data-action="toggle-favorite" data-id="${esc(pet.id)}" aria-label="${state.favorites.has(pet.id) ? "Quitar de guardados" : "Guardar mascota"}" aria-pressed="${state.favorites.has(pet.id)}">${icon("heart")}</button></div>
-    <div class="pet-detail-photo" aria-label="Foto de ${esc(pet.nombre)}">${coverPhoto}</div>
-    ${photos.length > 1 ? `<div class="pet-detail-gallery" aria-label="Más fotos de ${esc(pet.nombre)}">${photos.slice(1).map((url, index) => `<img data-photo-url="${esc(url)}" alt="Foto ${index + 2} de ${esc(pet.nombre)}" loading="lazy">`).join("")}</div>` : ""}
-    <div class="pet-detail-heading"><div><h1>${esc(pet.nombre)}</h1><p>${[pet.raza, pet.sexo, pet.edad !== undefined ? `${pet.edad} ${Number(pet.edad) === 1 ? "año" : "años"}` : "", locationText].filter(Boolean).map(esc).join(" · ")}</p></div><span class="pet-status-label">${esc(statusLabel(pet.reportePerdida ? "perdida" : pet.estado))}</span></div>
-    <nav class="pet-detail-tabs" aria-label="Ficha de mascota">${tabs.map(([id, label]) => `<button data-action="select-pet-tab" data-state="${id}" class="${state.petTab === id ? "is-active" : ""}" aria-current="${state.petTab === id ? "page" : "false"}">${label}</button>`).join("")}</nav>
-    <section class="pet-detail-content">${tabContent}</section>
+    <div class="pet-detail-layout">
+      <div class="pet-detail-media">${coverPhoto}
+        ${photos.length > 1 ? `<div class="pet-detail-gallery" aria-label="Más fotos de ${esc(pet.nombre)}">${photos.slice(1).map((url, index) => photoButton(url, index + 1)).join("")}</div>` : ""}
+      </div>
+      <div class="pet-detail-heading"><h1>${esc(pet.nombre)}</h1><p>${[pet.especie, pet.raza, age].filter(Boolean).map(esc).join(" · ")}</p><span class="pet-status-label">${esc(statusLabel(pet.reportePerdida ? "perdida" : pet.estado))}</span></div>
+      <div class="pet-detail-main">
+        <nav class="pet-detail-tabs" aria-label="Ficha de mascota">${tabs.map(([id, label]) => `<button data-action="select-pet-tab" data-state="${id}" class="${state.petTab === id ? "is-active" : ""}" aria-current="${state.petTab === id ? "page" : "false"}">${label}</button>`).join("")}</nav>
+        <section class="pet-detail-content">${tabContent}</section>
+      </div>
+    </div>
     ${!isMine ? `<div class="pet-detail-bottom"><button class="button button-primary" data-action="contact" data-contact-type="${pet.reportePerdida ? "avistamiento" : pet.estado === "en_adopcion" ? "adopcion" : "consulta"}" data-id="${esc(pet.id)}">${pet.reportePerdida ? "Informar avistamiento" : pet.estado === "en_adopcion" ? "Solicitar adopción" : "Enviar consulta"}</button></div>` : ""}
   </section>`;
 }
@@ -1399,6 +1502,7 @@ function publishView() {
             <label for="publish-photos">Agregar fotos de la mascota</label>
             <input id="publish-photos" name="fotosArchivos" type="file" accept="image/jpeg,image/png,image/webp" multiple>
             <span>Opcional · JPG, PNG o WebP · hasta 5 fotos de 5 MB cada una.</span>
+            <div class="photo-selection" data-photo-selection hidden></div>
           </div>
         <div class="publish-fields">
           <div class="field full"><label for="publish-pet">Mascota</label><select id="publish-pet" name="mascotaId">${allowedPets.map((pet) => `<option value="${esc(pet.id)}" ${selectedPetId === pet.id ? "selected" : ""}>${esc(pet.nombre)} · ${esc(pet.especie)}</option>`).join("")}<option value="__new__" ${isNew ? "selected" : ""}>Registrar una mascota nueva</option></select>${blockedPetHelp ? `<span class="help-text">${blockedPetHelp}</span>` : ""}</div>
@@ -1488,9 +1592,16 @@ function serviceDialog(place = null) {
       <div class="field"><label for="place-country">País *</label><input id="place-country" name="pais" required value="${value("pais")}" placeholder="Argentina"></div>
       <div class="field"><label for="place-email">Email público</label><input id="place-email" name="email" type="email" value="${value("email")}"></div>
       <div class="field full place-location-picker">
-        <div class="place-picker-heading"><div><strong>Ubicación en el mapa *</strong><span>Busca la dirección o toca el mapa para colocar el pin.</span></div><button class="button button-cream button-small" type="button" data-place-locate>Ubicar dirección</button></div>
+        <div class="place-picker-heading"><div><strong>Ubicación en el mapa *</strong><span>Busca la calle y el número, o toca el mapa para colocar el pin.</span></div><button class="button button-cream button-small" type="button" data-place-locate>Ubicar dirección</button></div>
         <p class="services-map-feedback" data-service-map-feedback aria-live="polite">${editing ? "Ubicación guardada. Toca o arrastra el pin para ajustarla." : "Completa la dirección y el mapa te ayuda a encontrar el lugar."}</p>
         <div id="place-location-map" class="place-picker-map" role="application" aria-label="Elige la ubicación del servicio en el mapa"></div>
+        <details class="place-picker-coordinates">
+          <summary>Pegar coordenadas</summary>
+          <div class="field">
+            <label for="place-coordinates">Latitud, longitud</label>
+            <div class="place-coordinate-entry"><input id="place-coordinates" type="text" autocomplete="off" placeholder="-34.60, -58.38" data-place-coordinates><button type="button" class="button button-cream button-small" data-place-use-coordinates>Usar coordenadas</button></div>
+          </div>
+        </details>
         <input type="hidden" name="latitud" value="${esc(location.latitud ?? "")}">
         <input type="hidden" name="longitud" value="${esc(location.longitud ?? "")}">
       </div>
@@ -1556,11 +1667,11 @@ function editProfileDialog() {
 
 // Solicita la contraseña actual antes de guardar una nueva credencial.
 function changePasswordDialog() {
-  openModal(`<div class="modal-inner"><p class="modal-kicker">SEGURIDAD DE LA CUENTA</p><h2>Cambiar contraseña</h2><p class="modal-intro">Usa al menos 12 caracteres. Al guardarla, las demás sesiones se cerrarán.</p>
+  openModal(`<div class="modal-inner"><p class="modal-kicker">SEGURIDAD DE LA CUENTA</p><h2>Cambiar contraseña</h2><p class="modal-intro">Usa al menos 15 caracteres. Al guardarla, las demás sesiones se cerrarán.</p>
     <form data-form="change-password"><div class="form-grid">
       <div class="field full"><label for="current-password">Contraseña actual</label><input id="current-password" name="contrasenaActual" type="password" autocomplete="current-password" required maxlength="128"></div>
-      <div class="field full"><label for="new-password">Nueva contraseña</label><input id="new-password" name="nuevaContrasena" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></div>
-      <div class="field full"><label for="confirm-password">Repetir nueva contraseña</label><input id="confirm-password" name="confirmacion" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></div>
+      <div class="field full"><label for="new-password">Nueva contraseña</label><input id="new-password" name="nuevaContrasena" type="password" autocomplete="new-password" required minlength="15" maxlength="128"></div>
+      <div class="field full"><label for="confirm-password">Repetir nueva contraseña</label><input id="confirm-password" name="confirmacion" type="password" autocomplete="new-password" required minlength="15" maxlength="128"></div>
     </div><p class="modal-error" data-error hidden></p><div class="form-footer"><button type="button" class="button button-cream" data-action="close-modal">Cancelar</button><button class="button button-primary" type="submit">Actualizar contraseña</button></div></form></div>`);
 }
 
@@ -1587,17 +1698,14 @@ function formJson(form) {
 /** Valida formato, tamaño y cantidad antes de iniciar una carga de fotos. */
 function validarCargaFotos(form, mascotaId = null) {
   const input = form.querySelector('input[name="fotosArchivos"]');
-  const archivos = Array.from(input?.files || []);
-  const tiposPermitidos = new Set(["image/jpeg", "image/png", "image/webp"]);
-  const maximoBytes = 5 * 1024 * 1024;
-  const maximoFotos = 5;
+  const archivos = selectedPhotos(input).map(entry => entry.file);
 
-  if (archivos.length > maximoFotos)
-    throw new Error(`Puedes seleccionar hasta ${maximoFotos} fotos por vez.`);
+  if (archivos.length > MAX_PHOTOS)
+    throw new Error(`Puedes seleccionar hasta ${MAX_PHOTOS} fotos por vez.`);
   for (const archivo of archivos) {
-    if (!tiposPermitidos.has(archivo.type))
+    if (!PHOTO_TYPES.has(archivo.type))
       throw new Error("Las fotos deben estar en formato JPG, PNG o WebP.");
-    if (archivo.size > maximoBytes)
+    if (archivo.size > MAX_PHOTO_BYTES)
       throw new Error("Cada foto debe pesar 5 MB o menos.");
   }
 
@@ -1618,14 +1726,14 @@ function validarCargaFotos(form, mascotaId = null) {
     const fotosExistentes = Array.isArray(mascota?.fotos)
       ? mascota.fotos.length
       : 0;
-    if (fotosExistentes + pendientes.length > maximoFotos) {
+    if (fotosExistentes + pendientes.length > MAX_PHOTOS) {
       throw new Error(
-        `Esta mascota ya tiene ${fotosExistentes} fotos. El máximo es ${maximoFotos}.`,
+        `Esta mascota ya tiene ${fotosExistentes} fotos. El máximo es ${MAX_PHOTOS}.`,
       );
     }
   }
 
-  return { input, archivos, pendientes, subidasSet };
+  return { input, pendientes, subidasSet };
 }
 
 /** Devuelve una firma local para no repetir una carga que quedó a medias. */
@@ -1633,31 +1741,27 @@ function claveArchivoFoto(mascotaId, archivo) {
   return `${mascotaId}:${archivo.name}:${archivo.size}:${archivo.lastModified}:${archivo.type}`;
 }
 
+function mascotasCargadas() {
+  return [
+    ...state.ownPets,
+    ...state.pets,
+    ...state.lost,
+    ...state.adoptions,
+    ...(state.searchResults || []),
+    ...(state.routePet ? [state.routePet] : []),
+  ];
+}
+
 /** Busca un perfil en las listas ya cargadas en la interfaz. */
 function buscarMascotaEnEstado(mascotaId) {
-  const listas = [
-    state.ownPets,
-    state.pets,
-    state.lost,
-    state.adoptions,
-    ...(state.searchResults || []),
-  ];
-  return listas.find((mascota) => mascota.id === mascotaId);
+  return mascotasCargadas().find((mascota) => mascota.id === mascotaId);
 }
 
 /** Actualiza en memoria las fotos nuevas devueltas por el backend. */
 function actualizarFotosEnEstado(mascotaId, fotos) {
-  const listas = [
-    state.ownPets,
-    state.pets,
-    state.lost,
-    state.adoptions,
-    ...(state.searchResults || []),
-  ];
-  for (const mascota of listas) {
+  for (const mascota of mascotasCargadas()) {
     if (mascota.id === mascotaId) mascota.fotos = fotos;
   }
-  if (state.routePet?.id === mascotaId) state.routePet.fotos = fotos;
 }
 
 /** Envía cada archivo al endpoint protegido de fotos de la mascota. */
@@ -1676,7 +1780,10 @@ async function subirFotosMascota(mascotaId, form) {
     );
     subidasSet.add(claveArchivoFoto(mascotaId, archivo));
     form.dataset.fotosSubidas = JSON.stringify([...subidasSet]);
-    if (form.dataset.form === "publish-notice") {
+    const pendientesEnFormulario = selectedPhotos(input).filter(entry => entry.file !== archivo);
+    if (input.isConnected) showSelectedPhotos(input, pendientesEnFormulario);
+    if (input.isConnected && form.dataset.form === "publish-notice") {
+      state.publishPhotoSelection = pendientesEnFormulario;
       state.publishPhotosUploaded = [...subidasSet];
     }
     actualizarFotosEnEstado(mascotaId, respuesta.fotos);
@@ -1685,7 +1792,7 @@ async function subirFotosMascota(mascotaId, form) {
   if (input) input.value = "";
   delete form.dataset.fotosSubidas;
   if (form.dataset.form === "publish-notice") {
-    state.publishPhotoFiles = [];
+    state.publishPhotoSelection = [];
     state.publishPhotosUploaded = [];
   }
 }
@@ -1694,7 +1801,9 @@ async function subirFotosMascota(mascotaId, form) {
 async function handleSubmit(form) {
   const type = form.dataset.form;
   const submitButton = form.querySelector('button[type="submit"]');
+  const photoInput = form.elements.fotosArchivos;
   if (submitButton) submitButton.disabled = true;
+  if (photoInput) photoInput.disabled = true;
   try {
     if (type === "login" || type === "signup") {
       const pendingAction = state.pendingAction;
@@ -1704,26 +1813,38 @@ async function handleSubmit(form) {
         { method: "POST", body: JSON.stringify(body) },
       );
       saveSession(result);
-      await Promise.all([reloadPrivate(), reloadPublic()]);
-      if (state.pendingAction === "publish") {
+      state.user = result.usuario;
+      if (pendingAction === "publish") {
         state.pendingAction = "";
         state.previousView = "inicio";
         state.publishDraft = {};
         state.view = "publicar";
       }
       closeModal();
-      showNotice(
-        type === "signup"
-          ? "¡Tu cuenta está lista! Ahora puedes registrar mascotas."
-          : "Sesión iniciada. ¡Qué bueno tenerte de vuelta!",
-      );
       render();
+      if (await refreshAll()) {
+        showNotice(
+          type === "signup"
+            ? "¡Tu cuenta está lista! Ahora puedes registrar mascotas."
+            : "Sesión iniciada. ¡Qué bueno tenerte de vuelta!",
+        );
+      }
+      if (!state.user) return;
       if (pendingAction.startsWith("contact|")) {
         const [, contactType, petId] = pendingAction.split("|");
         contactDialog(petId, contactType);
       } else if (pendingAction.startsWith("report-contact|")) {
         reportContactDialog(pendingAction.split("|")[1]);
       }
+      return;
+    }
+    if (type === "forgot-password") {
+      const { email } = formJson(form);
+      const { mensaje } = await api("/usuarios/recuperar-contrasena", {
+        method: "POST",
+        body: JSON.stringify({ email }),
+      });
+      if (form.isConnected) authDialog("login", email, mensaje);
       return;
     }
     if (type === "publish-notice") {
@@ -1752,7 +1873,7 @@ async function handleSubmit(form) {
         if (!(await refreshAll())) return;
         state.view = "perdidas";
         state.publishDraft = {};
-        state.publishPhotoFiles = [];
+        state.publishPhotoSelection = [];
         state.publishPhotosUploaded = [];
         render();
         showNotice(
@@ -1812,7 +1933,7 @@ async function handleSubmit(form) {
       if (!(await refreshAll())) return;
       state.view = publishType === "perdida" ? "perdidas" : "adopcion";
       state.publishDraft = {};
-      state.publishPhotoFiles = [];
+      state.publishPhotoSelection = [];
       state.publishPhotosUploaded = [];
       render();
       showNotice(
@@ -1995,10 +2116,12 @@ async function handleSubmit(form) {
         longitude < -180 ||
         longitude > 180
       ) {
-        modalError(
+        setMapFeedback(
           form,
-          "Elige la ubicación del lugar: busca su dirección o toca el punto exacto en el mapa.",
+          "Elige la ubicación del lugar. Busca la dirección, toca el mapa o pega las coordenadas.",
+          true,
         );
+        if (submitButton) submitButton.disabled = false;
         form.querySelector(".place-location-picker")?.scrollIntoView({
           behavior: "smooth",
           block: "center",
@@ -2046,10 +2169,6 @@ async function handleSubmit(form) {
         (place) => String(place.id) === String(form.dataset.id),
       );
       if (placeIndex >= 0) state.places[placeIndex] = updatedPlace;
-      const allPlaceIndex = state.allPlaces?.findIndex(
-        (place) => String(place.id) === String(form.dataset.id),
-      );
-      if (allPlaceIndex >= 0) state.allPlaces[allPlaceIndex] = updatedPlace;
       render();
       await serviceReviewsDialog(form.dataset.id);
       showNotice(editing ? "Tu reseña fue actualizada." : "Gracias por compartir tu experiencia.");
@@ -2117,13 +2236,14 @@ async function handleSubmit(form) {
     }
     if (type === "search-services") {
       const body = formJson(form);
-      const params = new URLSearchParams();
-      ["categoria", "localidad", "pais"].forEach((field) => {
-        if (body[field]?.trim()) params.set(field, body[field].trim());
-      });
-      state.places = await api(`/lugares${params.size ? `?${params}` : ""}`);
-      state.serviceFilters = body;
+      state.serviceFilters = {
+        ...state.serviceFilters,
+        localidad: body.localidad.trim(),
+        pais: body.pais.trim(),
+      };
+      state.showSavedPlacesOnly = form.elements.guardados.checked;
       render();
+      content.querySelector('form[data-form="search-services"] button[type="submit"]')?.focus({ preventScroll: true });
       return;
     }
     if (type === "edit-profile") {
@@ -2170,6 +2290,7 @@ async function handleSubmit(form) {
       clearSession();
       state.user = null;
       state.favorites = readFavorites();
+      state.savedPlaceIds = readGuestSavedPlaces();
       limpiarPropiedadServicios();
       state.ownPets = [];
       state.requests = [];
@@ -2186,6 +2307,8 @@ async function handleSubmit(form) {
     if (submitButton) submitButton.disabled = false;
     if (form.querySelector("[data-error]")) modalError(form, error.message);
     else showNotice(error.message, true);
+  } finally {
+    if (photoInput) photoInput.disabled = false;
   }
 }
 
@@ -2216,6 +2339,9 @@ async function handleAction(action, element) {
   }
   if (action === "open-login") return authDialog("login");
   if (action === "open-signup") return authDialog("signup");
+  if (action === "toggle-password") return togglePassword(element);
+  if (action === "forgot-password") return forgotPasswordDialog(element.form.elements.email.value);
+  if (action === "back-to-login") return authDialog("login", element.form.elements.email.value);
   if (action === "open-pet") {
     if (!state.user) return authDialog("signup");
     return petDialog();
@@ -2225,6 +2351,13 @@ async function handleAction(action, element) {
     if (pet) return petDialog(pet);
   }
   if (action === "view-pet") return publicPetDialog(id);
+  if (action === "enlarge-pet-photo") {
+    const image = element.querySelector("img[data-photo-url]");
+    if (image) {
+      openModal(`<div class="modal-inner pet-photo-modal"><h2>${esc(image.alt)}</h2><img data-photo-url="${esc(image.dataset.photoUrl)}" alt="${esc(image.alt)}"></div>`);
+    }
+    return;
+  }
   if (action === "back-from-pet") {
     state.view = state.previousView || "inicio";
     render("replace");
@@ -2252,6 +2385,61 @@ async function handleAction(action, element) {
     else state.favorites.add(id);
     if (!hasToken()) saveGuestFavorites();
     render();
+    return;
+  }
+  if (action === "toggle-place-save") {
+    const removing = state.savedPlaceIds.has(id);
+    if (hasToken()) {
+      try {
+        await api(`/usuarios/me/lugares-guardados/${encodeURIComponent(id)}`, {
+          method: removing ? "DELETE" : "PUT",
+        });
+      } catch (error) {
+        showNotice(error.message, true);
+        return;
+      }
+    }
+    if (removing) state.savedPlaceIds.delete(id);
+    else state.savedPlaceIds.add(id);
+    if (!hasToken()) saveGuestSavedPlaces();
+    if (state.view !== "servicios") return;
+
+    if (state.showSavedPlacesOnly) {
+      const listSelector = "#services-results-panel:not([hidden]) .service-list";
+      const scrollTop = content.querySelector(listSelector)?.scrollTop;
+      const restoreFocus = document.activeElement === element;
+      const card = element.closest(".service-card");
+      const nextCard = card?.nextElementSibling ?? card?.previousElementSibling;
+      const nextId = nextCard?.querySelector(".place-save-toggle")?.dataset.id;
+      render("replace");
+      const list = content.querySelector(listSelector);
+      if (list && scrollTop !== undefined) list.scrollTop = scrollTop;
+      if (restoreFocus) {
+        const nextButton = nextId && list?.querySelector(`.place-save-toggle[data-id="${CSS.escape(nextId)}"]`);
+        (nextButton || content.querySelector('[data-action="toggle-services-list"]'))?.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    const cardButton = content.querySelector(`.place-save-toggle[data-id="${CSS.escape(id)}"]`);
+    if (cardButton) {
+      cardButton.setAttribute("aria-pressed", String(!removing));
+      cardButton.textContent = removing ? "Guardar lugar" : "Quitar marca";
+    }
+    updateServiceMapPlaceSaved(content, id, !removing);
+    return;
+  }
+  if (action === "toggle-services-list") {
+    state.serviceListOpen = !state.serviceListOpen;
+    render("replace");
+    content.querySelector('[data-action="toggle-services-list"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (action === "clear-service-filters") {
+    state.serviceFilters = {};
+    state.showSavedPlacesOnly = false;
+    render();
+    content.querySelector(".services-type-control [data-custom-select-trigger]")?.focus({ preventScroll: true });
     return;
   }
   if (action === "delete-pet") {
@@ -2308,7 +2496,7 @@ async function handleAction(action, element) {
     }
     state.previousView = state.view;
     state.publishDraft = {};
-    state.publishPhotoFiles = [];
+    state.publishPhotoSelection = [];
     state.publishPhotosUploaded = [];
     state.publishType = "perdida";
     state.view = "publicar";
@@ -2317,7 +2505,7 @@ async function handleAction(action, element) {
     return;
   }
   if (action === "back-from-publish") {
-    state.publishPhotoFiles = [];
+    state.publishPhotoSelection = [];
     state.publishPhotosUploaded = [];
     state.view = state.previousView || "inicio";
     render("replace");
@@ -2328,9 +2516,6 @@ async function handleAction(action, element) {
     if (form) {
       const draft = formJson(form);
       delete draft.fotosArchivos;
-      state.publishPhotoFiles = Array.from(
-        form.elements.fotosArchivos?.files || [],
-      );
       state.publishDraft = {
         ...state.publishDraft,
         ...draft,
@@ -2373,6 +2558,7 @@ async function handleAction(action, element) {
     clearSession();
     state.user = null;
     state.favorites = readFavorites();
+    state.savedPlaceIds = readGuestSavedPlaces();
     limpiarPropiedadServicios();
     state.ownPets = [];
     state.requests = [];
@@ -2593,6 +2779,19 @@ document.addEventListener("submit", async (event) => {
 });
 
 document.addEventListener("change", (event) => {
+  if (event.target.matches("[data-service-category]")) {
+    state.serviceFilters = { ...state.serviceFilters, categoria: event.target.value };
+    render();
+    content.querySelector(".services-type-control [data-custom-select-trigger]")?.focus({ preventScroll: true });
+    return;
+  }
+  if (event.target.matches('input[name="fotosArchivos"]')) {
+    const selection = showSelectedPhotos(event.target);
+    if (event.target.form.dataset.form === "publish-notice") {
+      state.publishPhotoSelection = selection;
+    }
+    return;
+  }
   const petForm = event.target.closest('form[data-form="create-pet"]');
   if (petForm && event.target.name === "estado") {
     const publicState = ["en_adopcion", "en_refugio", "en_transito"].includes(
@@ -2619,6 +2818,9 @@ modal.addEventListener("close", () => {
 
 // Inicializa eventos, restaura la sesión y carga la primera pantalla.
 async function start() {
+  const access = location.pathname === "/" || location.pathname === "/app/inicio"
+    ? new URLSearchParams(location.search).get("acceso")
+    : null;
   readRoute();
   try {
     if (hasToken()) {
@@ -2629,6 +2831,7 @@ async function start() {
           clearSession();
           state.user = null;
           state.favorites = readFavorites();
+          state.savedPlaceIds = readGuestSavedPlaces();
           limpiarPropiedadServicios();
           state.ownPets = [];
           state.requests = [];
@@ -2649,11 +2852,14 @@ async function start() {
       showNotice(error.message, true);
     }
     render("replace");
-    if (state.pendingAction === "publish" && !state.user) authDialog("login");
   } catch (error) {
     render("replace");
     showNotice(error.message, true);
   }
+  if (access === "recuperar") forgotPasswordDialog();
+  else if (access === "restablecido") {
+    authDialog("login", "", "Contraseña actualizada. Ingresa con tu nueva contraseña.");
+  } else if (state.pendingAction === "publish" && !state.user) authDialog("login");
 }
 
 window.addEventListener("popstate", async () => {

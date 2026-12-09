@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/mascotas?especie=perro"
+method: GET
+queryParams:
+  especie: perro
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () {
+        pm.response.to.have.status(200);
+      });
+      if (pm.response.code !== 200) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 200) {
+        pm.test("El resultado incluye la mascota", function () {
+          pm.expect(pm.response.json().map(mascota => mascota.id)).to.include(pm.environment.get("idMascota"));
+        });
+      }
+    language: text/javascript
+order: 3000

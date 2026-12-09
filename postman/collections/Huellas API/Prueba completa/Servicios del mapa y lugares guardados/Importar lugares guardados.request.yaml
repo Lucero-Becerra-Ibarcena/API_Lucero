@@ -1,0 +1,29 @@
+$kind: http-request
+url: "{{baseUrl}}/usuarios/me/lugares-guardados"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "lugarIds": [
+        "{{idLugar}}"
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () {
+        pm.response.to.have.status(200);
+      });
+      if (pm.response.code !== 200) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 200) {
+        pm.test("La importación guardó el lugar", function () {
+          pm.expect(pm.response.json().lugarIds).to.include(Number(pm.environment.get("idLugar")));
+        });
+      }
+    language: text/javascript
+order: 11000

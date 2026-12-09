@@ -1,6 +1,8 @@
-# Anotaciones del proyecto: CRUD con Postman
+     # Anotaciones del proyecto: CRUD con Postman
 
 Esta guía explica cómo enviar solicitudes a la API de Huellas desde Postman. Los ejemplos usan principalmente **servicios** para probar el ciclo CRUD completo.
+
+La [colección y el entorno de Postman](../postman/README.md) permiten ejecutar una prueba de todas las rutas con datos aislados y guardar automáticamente los tokens y los IDs de prueba.
 
 ## Qué significa CRUD
 
@@ -57,7 +59,7 @@ POST {{baseUrl}}/usuarios
 }
 ```
 
-La contraseña debe tener al menos 12 caracteres y el email debe ser único. Si el email ya existe, inicia sesión en su lugar:
+La contraseña debe tener entre 15 y 128 caracteres y el email debe ser único. Si el email ya existe, inicia sesión en su lugar:
 
 ```text
 POST {{baseUrl}}/usuarios/login
@@ -71,6 +73,8 @@ POST {{baseUrl}}/usuarios/login
 ```
 
 En la respuesta, copia `sesion.token` a la variable `token`. En Postman, para las solicitudes protegidas, selecciona **Autorización → Token de portador** y escribe `{{token}}`.
+
+El registro, el inicio de sesión y `GET /usuarios/me` muestran `usuario.creadoEn` y `usuario.editadoEn`. La fecha de edición se registra al actualizar el perfil o cambiar la contraseña. Aparece como `null` hasta que se registra una edición. El objeto `sesion` muestra `creadoEn` y `venceEn` para la sesión actual. Las fechas se envían en formato ISO 8601, en UTC.
 
 El registro responde `201 Created`; el inicio de sesión responde `200 OK`.
 

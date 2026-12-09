@@ -1,0 +1,23 @@
+$kind: http-request
+url: "{{baseUrl}}/mascotas/invitaciones"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{tokenInvitado}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () {
+        pm.response.to.have.status(200);
+      });
+      if (pm.response.code !== 200) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 200) {
+        pm.test("La invitación incluye la mascota", function () {
+          pm.expect(pm.response.json().map(invitacion => invitacion.mascotaId)).to.include(pm.environment.get("idMascota"));
+        });
+      }
+    language: text/javascript
+order: 2000

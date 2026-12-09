@@ -22,16 +22,31 @@ backend/
     app.js                 Configura Express, la interfaz y los errores HTTP
     server.js              Inicia el servidor
     index/api.js           Registra los módulos y prefijos de la API
-    config/
+    infrastructure/
       database.js          Esquema SQLite y consultas compartidas
       documentos.js        Lectura y escritura de perfiles JSON
-    middleware/
       auth.js              Validación de sesiones y permisos
-    modules/
-      users/routes.js      Registro, sesión y perfil de usuario
-      pets/routes.js       Perfiles, búsqueda y estados de mascotas
-      contact/routes.js    Solicitudes y permisos para compartir contacto
-      places/routes.js     Servicios y puntos del mapa
+    features/
+      users/
+        routes.js          Junta las rutas de cuenta
+        service.js         Sesiones y contraseñas
+        routes/             Alta, perfil, favoritos y cuenta
+      pets/
+        routes.js          Junta las rutas de mascotas
+        service.js         Validaciones y funciones compartidas
+        routes/             Lecturas, altas, reportes y responsables
+      contact/
+        routes.js          Junta las solicitudes
+        service.js         Formato de las solicitudes
+        routes/             Contacto de mascotas y reportes
+      places/
+        routes.js          Junta las rutas de servicios
+        service.js         Formato, reseñas y búsqueda
+        routes/             Lecturas, reseñas y CRUD
+      reports/
+        routes.js          Junta las rutas de reportes
+        helpers.js         Validaciones compartidas
+        routes/             Consultas y cambios
 frontend/
   src/
     index.html             Entrada de la aplicación web
@@ -46,11 +61,16 @@ frontend/
       ui.js                Tarjetas y elementos reutilizables
       icons.js             Catálogo de iconos SVG
 data/                      Almacenes locales (ignorados por Git)
-postman/                   Ajustes del espacio de trabajo de Postman
+test/
+  integration/
+    app.test.js             Prueba la aplicación real con datos temporales
+postman/                    Colección, entorno y servidor aislado para probar la API
 index.js                   Entrada del paquete para importar la aplicación Express
 ```
 
-`backend/src/index/api.js` es el índice central de rutas: para sumar un área nueva, se crea su módulo bajo `backend/src/modules/` y se registra allí. La interfaz se sirve directamente desde `frontend/src/`, sin un proceso de compilación.
+`backend/src/index/api.js` es el índice central de rutas: para sumar un área nueva, se crea una carpeta bajo `backend/src/features/` y se registra allí. La carpeta `infrastructure/` concentra la base SQLite, los archivos locales y la autenticación compartida. La interfaz se sirve directamente desde `frontend/src/`, sin un proceso de compilación.
+
+Cada módulo mantiene sus rutas separadas por tarea y las reúne en su `routes.js`. El backend usa Express, SQLite incluido en Node y archivos JSON para perfiles de mascotas; no requiere Prisma ni una base de datos aparte.
 
 Las hojas de estilo se cargan en orden `styles.css`, `layout.css` y `theme.css`. La última compacta la portada, completa componentes nuevos (fichas sin foto, menú de gestión) y ajusta la legibilidad del texto más chico sin reescribir la base.
 
@@ -89,7 +109,11 @@ Para un despliegue inicial, se puede mantener SQLite, los perfiles JSON y las fo
 
 La guía completa con ejemplos está en <http://localhost:3000/ayuda>. Las rutas principales son:
 
-Para ejecutar las operaciones CRUD desde Postman, consulta la [guía de anotaciones en español](docs/ANOTACIONES_POSTMAN.md), con pasos, cuerpos JSON y autenticación.
+La [guía de Postman](postman/README.md) explica cómo importar la colección y el entorno, iniciar un servidor aislado y probar todas las rutas con dos cuentas ficticias. Los tokens y los IDs se guardan durante la ejecución. Para enviar solicitudes manuales, consulta las [anotaciones con ejemplos](docs/ANOTACIONES_POSTMAN.md).
+
+## Pruebas
+
+Ejecuta `npm test` para probar la aplicación Express real con datos temporales. El archivo `test/integration/app.test.js` no levanta una segunda API: importa `backend/src/app.js`, inicia esa aplicación en un puerto local temporal y comprueba cuentas, sesiones, mascotas, servicios y reseñas.
 
 | Método           | Ruta                    | Uso                                                |
 | ---------------- | ----------------------- | -------------------------------------------------- |
@@ -100,7 +124,9 @@ Para ejecutar las operaciones CRUD desde Postman, consulta la [guía de anotacio
 | PATCH            | `/usuarios/me/contrasena` | Cambiar la contraseña                              |
 | POST             | `/usuarios/logout`      | Cerrar sesión                                      |
 | GET              | `/usuarios/me/favoritos` | Consultar favoritos sincronizados de la cuenta    |
-| PUT/DELETE        | `/usuarios/me/favoritos/:mascotaId` | Guardar o quitar un favorito             |
+| PUT/DELETE       | `/usuarios/me/favoritos/:mascotaId` | Guardar o quitar un favorito             |
+| GET              | `/usuarios/me/lugares-guardados` | Consultar lugares marcados de la cuenta      |
+| PUT/DELETE       | `/usuarios/me/lugares-guardados/:lugarId` | Marcar o quitar la marca de un lugar       |
 | GET/POST         | `/mascotas`             | Buscar perfiles publicados o registrar una mascota |
 | GET              | `/mascotas/propias`     | Listar perfiles propios y compartidos              |
 | POST             | `/mascotas/:id/fotos`   | Subir una foto JPG, PNG o WebP                      |

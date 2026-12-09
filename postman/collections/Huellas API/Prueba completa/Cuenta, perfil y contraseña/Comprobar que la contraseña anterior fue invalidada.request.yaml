@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/usuarios/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": {{json_emailPrueba}},
+      "contrasena": {{json_contrasenaPrueba}}
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 401", function () {
+        pm.response.to.have.status(401);
+      });
+      if (pm.response.code !== 401) {
+        pm.execution.setNextRequest(null);
+      }
+    language: text/javascript
+order: 9000

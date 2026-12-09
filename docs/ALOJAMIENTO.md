@@ -26,6 +26,28 @@ Con `DATA_DIR`, la app guarda en el disco persistente la base SQLite, los perfil
 
 Al iniciar sesión en otro dispositivo, la API consulta los mismos almacenes y devuelve los datos de esa cuenta. El token de sesión se crea por dispositivo; no hace falta copiarlo entre navegadores. Los favoritos que existían en el navegador antes de esta actualización se importan a la primera cuenta que inicie sesión en ese navegador.
 
+## Correo de recuperación de contraseña
+
+Para activar **¿Olvidaste tu contraseña?**, configura estas variables en el servidor:
+
+| Variable | Valor |
+| --- | --- |
+| `HUELLAS_APP_URL` | Dirección pública de Huellas con HTTPS, por ejemplo `https://huellas.example.com`. |
+| `HUELLAS_SMTP_URL` | Credenciales del servidor de correo saliente. Usa `smtps://usuario:clave@smtp.example.com:465` o `smtp://usuario:clave@smtp.example.com:587` con STARTTLS. Codifica caracteres especiales del usuario y la clave para que puedan usarse en la URL. |
+| `HUELLAS_MAIL_FROM` | Remitente autorizado por tu proveedor, por ejemplo `Huellas <cuentas@example.com>`. |
+
+Las personas reciben el enlace en el correo con el que se registraron, incluido Gmail. El enlace dura 30 minutos y permite un solo cambio de contraseña. Al completarlo, las sesiones anteriores de esa cuenta se cierran.
+
+Para probar en local por PowerShell sin enviar correo, inicia Huellas así. El enlace aparece en la terminal del servidor. Usa una cuenta de prueba.
+
+```powershell
+$env:HUELLAS_APP_URL = "http://127.0.0.1:3001"
+$env:HUELLAS_MAIL_PREVIEW = "1"
+node postman/iniciar-pruebas.mjs
+```
+
+El modo de vista previa requiere una dirección local y se desactiva en producción. Si el puerto 3001 está ocupado, usa `node postman/iniciar-pruebas.mjs 3002` y configura `HUELLAS_APP_URL` con el puerto 3002.
+
 ## Migrar los datos locales existentes
 
 El alojamiento comienza con un disco vacío; no recibe automáticamente la carpeta `data/` de esta computadora. Antes de usarlo con cuentas reales:

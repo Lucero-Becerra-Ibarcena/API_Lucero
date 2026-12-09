@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{baseUrl}}/mascotas/{{idMascota}}/responsables"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": {{json_emailInvitado}},
+      "rol": "cuidador"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 202", function () {
+        pm.response.to.have.status(202);
+      });
+      if (pm.response.code !== 202) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 202) {
+        pm.test("La invitación queda pendiente", function () {
+          pm.expect(pm.response.json().estado).to.equal("pendiente");
+        });
+      }
+    language: text/javascript
+order: 1000

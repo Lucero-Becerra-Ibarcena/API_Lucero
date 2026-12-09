@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{baseUrl}}/reportes/{{idReporte}}/estado"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "estado": "resuelto"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () {
+        pm.response.to.have.status(200);
+      });
+      if (pm.response.code !== 200) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 200) {
+        pm.test("El reporte quedó resuelto", function () {
+          pm.expect(pm.response.json().reporte.estado).to.equal("resuelto");
+        });
+      }
+    language: text/javascript
+order: 9000

@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrlCuenta}}/usuarios/me"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{tokenCuenta}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () {
+        pm.response.to.have.status(200);
+      });
+    language: text/javascript
+order: 2000

@@ -1,0 +1,3 @@
+$kind: collection
+description: Solicitudes opcionales para la API que ya usas. Configura baseUrlCuenta, email y contrasena. Esta carpeta se ejecuta solicitud por solicitud.
+order: 2000

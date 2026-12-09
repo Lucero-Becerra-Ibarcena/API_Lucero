@@ -1,0 +1,27 @@
+$kind: http-request
+url: "{{baseUrl}}/mascotas/{{idMascota}}/estado"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "estado": "en_adopcion"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 200", function () {
+        pm.response.to.have.status(200);
+      });
+      if (pm.response.code !== 200) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 200) {
+        pm.test("Quedó en adopción", function () {
+          pm.expect(pm.response.json().estado).to.equal("en_adopcion");
+        });
+      }
+    language: text/javascript
+order: 7000

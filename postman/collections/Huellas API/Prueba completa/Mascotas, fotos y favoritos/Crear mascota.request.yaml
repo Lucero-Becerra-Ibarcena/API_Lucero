@@ -1,0 +1,32 @@
+$kind: http-request
+url: "{{baseUrl}}/mascotas"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "nombre": "Mascota de prueba",
+      "especie": "Perro",
+      "publicar": true
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 201", function () {
+        pm.response.to.have.status(201);
+      });
+      if (pm.response.code !== 201) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 201) {
+        const valor = pm.response.json().id;
+        pm.test("Se recibió idMascota", function () {
+          pm.expect(valor).to.exist;
+          pm.expect(String(valor)).to.not.equal("");
+        });
+        if (valor != null && String(valor) !== "") pm.environment.set("idMascota", String(valor));
+      }
+    language: text/javascript
+order: 1000

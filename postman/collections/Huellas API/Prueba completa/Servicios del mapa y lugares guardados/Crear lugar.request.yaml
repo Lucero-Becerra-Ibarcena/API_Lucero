@@ -1,0 +1,39 @@
+$kind: http-request
+url: "{{baseUrl}}/lugares"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "nombre": "Veterinaria de prueba Postman",
+      "categoria": "veterinaria",
+      "descripcion": "Punto de prueba",
+      "direccion": "Av. de prueba 123",
+      "localidad": "CABA",
+      "provincia": "Ciudad Autónoma de Buenos Aires",
+      "pais": "Argentina",
+      "latitud": -34.6037,
+      "longitud": -58.3816,
+      "guardia": false
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 201", function () {
+        pm.response.to.have.status(201);
+      });
+      if (pm.response.code !== 201) {
+        pm.execution.setNextRequest(null);
+      }
+      if (pm.response.code === 201) {
+        const valor = pm.response.json().id;
+        pm.test("Se recibió idLugar", function () {
+          pm.expect(valor).to.exist;
+          pm.expect(String(valor)).to.not.equal("");
+        });
+        if (valor != null && String(valor) !== "") pm.environment.set("idLugar", String(valor));
+      }
+    language: text/javascript
+order: 1000

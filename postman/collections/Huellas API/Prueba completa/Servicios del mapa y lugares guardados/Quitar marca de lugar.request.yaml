@@ -1,0 +1,14 @@
+$kind: http-request
+url: "{{baseUrl}}/usuarios/me/lugares-guardados/{{idLugar}}"
+method: DELETE
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("HTTP 204", function () {
+        pm.response.to.have.status(204);
+      });
+      if (pm.response.code !== 204) {
+        pm.execution.setNextRequest(null);
+      }
+    language: text/javascript
+order: 10000
