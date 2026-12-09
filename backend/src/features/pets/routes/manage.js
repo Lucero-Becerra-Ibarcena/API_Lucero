@@ -79,7 +79,7 @@ router.patch("/:id/estado", autenticacionRequerida, async (req, res) => {
   res.json(aPropietario(mascota));
 });
 
-// Actualiza los campos editables del perfil que administra la cuenta.
+// PUT /mascotas/:id aplica los cambios recibidos al perfil existente.
 router.put("/:id", autenticacionRequerida, async (req, res) => {
   const mascota = obtenerDocumento(req.params.id);
   if (!mascota)
@@ -104,6 +104,7 @@ router.put("/:id", autenticacionRequerida, async (req, res) => {
         "Primero resuelve o cancela el aviso de pérdida; el perfil debe seguir visible mientras el aviso esté abierto.",
     });
   }
+  // Cambia solo los campos enviados y guarda la ficha con el mismo ID.
   Object.assign(mascota, cambios);
   if (cambios.nombre) mascota.nombre = cambios.nombre.trim();
   if (cambios.especie) mascota.especie = cambios.especie.trim();
@@ -114,12 +115,14 @@ router.put("/:id", autenticacionRequerida, async (req, res) => {
   res.json(aPropietario(mascota));
 });
 
-// Elimina el perfil y sus vínculos de responsabilidad.
+// DELETE /mascotas/:id elimina la ficha y limpia sus vínculos.
 router.delete("/:id", autenticacionRequerida, async (req, res) => {
   const mascota = obtenerDocumento(req.params.id);
   if (!mascota)
     return res.status(404).json({ mensaje: "Mascota no encontrada." });
+  // El borrado se reserva al responsable principal.
   if (!responsableAutorizado(req, res, mascota, true)) return;
+  // Limpia en SQLite los permisos, las solicitudes de contacto y los favoritos de la ficha.
   db.prepare("DELETE FROM responsables_mascota WHERE mascota_id = ?").run(
     mascota.id,
   );
@@ -138,6 +141,7 @@ router.delete("/:id", autenticacionRequerida, async (req, res) => {
          resuelto_en = CASE WHEN tipo = 'perdida' AND estado = 'abierto' THEN NULL ELSE resuelto_en END
      WHERE mascota_id = ?`,
   ).run(fecha, mascota.id);
+  // Borra las fotos locales y la ficha del archivo JSON.
   await eliminarFotosMascota(mascota);
   await eliminarDocumento(mascota.id);
   res.json({ mensaje: "Mascota eliminada." });

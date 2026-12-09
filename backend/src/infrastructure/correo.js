@@ -51,6 +51,7 @@ const correo = configurarCorreo();
 export const recuperacionDisponible = Boolean(correo);
 export const vigenciaRecuperacionMs = MINUTOS_ENLACE * 60_000;
 
+// Envía por correo el enlace para restablecer la contraseña.
 export async function enviarRecuperacion(email, token) {
   const enlace = new URL("/app/restablecer-contrasena", correo.origen);
   enlace.hash = new URLSearchParams({ token }).toString();

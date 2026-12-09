@@ -5,10 +5,11 @@ import { distanciaKm, listarResenas, vistaLugar } from "../service.js";
 
 const router = Router();
 
-// Lista lugares y aplica filtros de categoría, zona, guardia o distancia.
+// GET /lugares consulta en SQLite los servicios que usa el mapa.
 router.get("/", autenticacionOpcional, (req, res) => {
   const condiciones = [];
   const valores = [];
+  // Los filtros de la URL, como ?localidad=CABA, limitan la consulta en SQLite.
   for (const campo of ["categoria", "localidad", "provincia", "pais"]) {
     if (req.query[campo] !== undefined) {
       if (typeof req.query[campo] !== "string")
@@ -58,6 +59,7 @@ router.get("/", autenticacionOpcional, (req, res) => {
             "Para buscar por distancia indica latitud, longitud y radioKm válidos (máximo 500).",
         });
     }
+    // Conserva los lugares dentro del radio pedido a partir de las coordenadas recibidas.
     lugares = lugares.filter(
       (lugar) => distanciaKm(lat, lng, lugar.latitud, lugar.longitud) <= radio,
     );
@@ -65,7 +67,7 @@ router.get("/", autenticacionOpcional, (req, res) => {
   res.json(lugares.map((lugar) => vistaLugar(lugar, req.usuario?.id ?? null)));
 });
 
-// Devuelve un lugar por identificador con el mismo formato que el listado.
+// GET /lugares/:id devuelve los datos y las coordenadas de un servicio.
 router.get("/:id", autenticacionOpcional, (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 1)

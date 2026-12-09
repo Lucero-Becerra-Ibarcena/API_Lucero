@@ -71,6 +71,7 @@ router.post("/solicitudes", (req, res) => {
       .json({
         mensaje: "Ya tienes una solicitud pendiente para esta mascota.",
       });
+  // Vincula la solicitud con la mascota y las dos cuentas para mostrarla en sus bandejas.
   const resultado = db
     .prepare(
       `

@@ -13,6 +13,7 @@ function lugarIdsGuardados(usuarioId) {
     .map((fila) => fila.lugar_id);
 }
 
+// Devuelve los lugares que la cuenta marcó en el mapa.
 router.get("/me/lugares-guardados", autenticacionRequerida, (req, res) => {
   res.json({ lugarIds: lugarIdsGuardados(req.usuario.id) });
 });

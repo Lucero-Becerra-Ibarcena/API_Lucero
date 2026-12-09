@@ -9,6 +9,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   process.exit(1);
 }
 
+// Postman usa la misma API con una base, fichas y fotos temporales.
 const directorio = await mkdtemp(join(tmpdir(), "huellas-postman-"));
 process.env.DATA_DIR = directorio;
 process.env.SQLITE_PATH = join(directorio, "huellas.sqlite");
@@ -16,6 +17,7 @@ process.env.DOCUMENTS_PATH = join(directorio, "mascotas.json");
 process.env.PHOTOS_DIR = join(directorio, "fotos");
 
 try {
+  // Importa Express después de indicar dónde guardar la base, las fichas y las fotos de prueba.
   const { default: app } = await import("../backend/src/app.js");
   const { db } = await import("../backend/src/infrastructure/database.js");
   try {

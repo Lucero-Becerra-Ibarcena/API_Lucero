@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Persiste perfiles flexibles junto al resto de los datos durables del servidor.
+// Lee y guarda las fichas de mascotas en un archivo JSON.
 const dataDirectory = resolve(
   process.env.DATA_DIR || fileURLToPath(new URL("../../../data/", import.meta.url)),
 );
@@ -32,7 +32,7 @@ export function obtenerDocumento(id) {
   return documentos.find((documento) => documento.id === id);
 }
 
-/** Inserta o reemplaza un perfil y espera a que se guarde en disco. */
+// Agrega la ficha si el ID es nuevo o reemplaza la que ya tiene ese ID.
 export async function guardarDocumento(documento) {
   const existente = documentos.findIndex((item) => item.id === documento.id);
   if (existente === -1) documentos.push(documento);
@@ -48,7 +48,7 @@ export async function eliminarDocumento(id) {
   if (documentos.length !== anterior.length) await persistir();
 }
 
-/** Escribe el archivo temporal y lo reemplaza de forma segura. */
+// Escribe el JSON en un archivo temporal antes de sustituir el original.
 async function persistir() {
   const contenido = `${JSON.stringify({ documentos }, null, 2)}\n`;
   const temporal = `${archivo}.${randomUUID()}.tmp`;

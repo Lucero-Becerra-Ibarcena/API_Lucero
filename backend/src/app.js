@@ -11,7 +11,9 @@ const helpPage = fileURLToPath(
 );
 
 app.disable("x-powered-by");
+// Convierte el JSON de la web o Postman en req.body antes de ejecutar la ruta.
 app.use(express.json({ limit: "1mb" }));
+// Entrega el HTML, los estilos y los scripts al navegador.
 app.use(express.static(frontendDirectory));
 
 // Rutas de estado y ayuda para comprobar el servicio y consultar la API.

@@ -71,6 +71,7 @@ export function showSelectedPhotos(input, selection = Array.from(input.files, or
   return selection;
 }
 
+// Dibuja en un canvas la parte de la foto elegida para el recorte.
 function drawCrop(canvas, image, settings, maxSize) {
   const ratio = Number(settings.ratio);
   const zoom = Number(settings.zoom) / 100;

@@ -1073,6 +1073,7 @@ function render(historyMode = "auto") {
   content.innerHTML = page;
   enhanceControls(content);
   cargarFotos(content);
+  // El mapa recibe los lugares que coinciden con los filtros activos.
   if (state.view === "servicios")
     mountServicesDirectoryMap(
       content,
@@ -1097,6 +1098,7 @@ function render(historyMode = "auto") {
 async function reloadPublic() {
   const [pets, places, reports] = await Promise.all([
     api("/mascotas"),
+    // Pide a GET /lugares los datos y las coordenadas de los servicios del mapa.
     api("/lugares"),
     api("/reportes"),
   ]);
@@ -1943,6 +1945,7 @@ async function handleSubmit(form) {
       );
       return;
     }
+    // Prepara los datos del formulario para guardarlos como JSON.
     if (type === "create-pet" || type === "update-pet") {
       validarCargaFotos(
         form,
@@ -2018,6 +2021,7 @@ async function handleSubmit(form) {
         delete result.identificacion;
       if (!Object.keys(result.comportamiento).length)
         delete result.comportamiento;
+      // Usa POST para una ficha nueva o PUT con el ID de una existente.
       const mascotaGuardada = await api(
         type === "create-pet"
           ? "/mascotas"
@@ -2035,6 +2039,7 @@ async function handleSubmit(form) {
         if (submitLabel)
           submitLabel.innerHTML = `Guardar cambios ${icon("arrowRight")}`;
       }
+      // La ficha ya tiene ID y las fotos se pueden asociar a ella.
       await subirFotosMascota(mascotaGuardada.id, form);
       closeModal();
       if (!(await refreshAll())) return;
@@ -2102,6 +2107,7 @@ async function handleSubmit(form) {
       showNotice("Tu oferta de ayuda se envió a la persona que publicó el aviso.");
       return;
     }
+    // Envía los datos del servicio y las coordenadas elegidas en el mapa.
     if (type === "create-service" || type === "update-service") {
       const body = formJson(form);
       const latitude = Number(form.elements.latitud.value);

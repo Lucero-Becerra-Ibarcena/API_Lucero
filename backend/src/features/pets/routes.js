@@ -5,6 +5,7 @@ import reportRoutes from "./routes/reports.js";
 import responsibleRoutes from "./routes/responsibles.js";
 import manageRoutes from "./routes/manage.js";
 
+// Reúne las rutas de fichas, fotos y responsables.
 const router = Router();
 // La ruta de responsables debe evaluarse antes de la búsqueda por campo y valor.
 router.use(responsibleRoutes);

@@ -19,7 +19,7 @@ const {
 
 const router = Router();
 
-// POST /mascotas: añade una mascota al perfil del usuario autenticado.
+// POST /mascotas crea la ficha y vincula la cuenta como responsable principal.
 router.post("/", autenticacionRequerida, async (req, res) => {
   if (!encontrarPerfil(req.body))
     return res
@@ -38,9 +38,11 @@ router.post("/", autenticacionRequerida, async (req, res) => {
         "Al registrar usa registrada, en_adopcion, en_refugio o en_transito. Adoptada es un resultado posterior.",
     });
   }
+  // Toma del JSON los campos permitidos y comprueba datos como nombre y especie.
   const perfil = tomarCampos(req.body);
   const error = validarCampos(perfil);
   if (error) return res.status(400).json({ mensaje: error });
+  // Estos estados requieren que la ficha se pueda encontrar públicamente.
   const estadoVisible = ["en_adopcion", "en_refugio", "en_transito"].includes(
     estado,
   );
@@ -60,8 +62,10 @@ router.post("/", autenticacionRequerida, async (req, res) => {
     creadoEn: new Date().toISOString(),
     actualizadoEn: new Date().toISOString(),
   };
+  // Guarda la ficha en JSON y registra por separado al responsable en SQLite.
   await guardarDocumento(mascota);
   agregarResponsable(mascota.id, req.usuario.id, "principal");
+  // Devuelve 201 y la ficha con el ID que se usará para consultarla o editarla.
   res.status(201).json(aPropietario(mascota));
 });
 

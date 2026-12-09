@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
+// Las pruebas envían solicitudes HTTP a la aplicación con datos temporales.
 test("registro, sesión y CRUD de servicios", async (t) => {
   const directorio = await mkdtemp(join(tmpdir(), "huellas-test-"));
   process.env.SQLITE_PATH = join(directorio, "pruebas.sqlite");

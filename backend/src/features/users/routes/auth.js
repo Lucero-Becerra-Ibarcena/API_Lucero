@@ -41,6 +41,7 @@ router.post("/", (req, res) => {
     }
   }
 
+  // SQLite guarda un hash derivado de la contraseña con una sal aleatoria.
   const sal = randomBytes(16);
   const hash = scryptSync(cuerpo.contrasena, sal, 64).toString("hex");
   try {

@@ -51,6 +51,7 @@ async function emitirEnlace(email) {
   }
 }
 
+// Solicita un enlace temporal para recuperar la cuenta.
 router.post("/recuperar-contrasena", (req, res) => {
   const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -69,6 +70,7 @@ router.post("/recuperar-contrasena", (req, res) => {
   });
 });
 
+// Verifica el enlace antes de guardar una contraseña nueva.
 router.post("/restablecer-contrasena", (req, res) => {
   const { token, nuevaContrasena } = req.body ?? {};
   const enlaceInvalido = () => res.status(400).json({

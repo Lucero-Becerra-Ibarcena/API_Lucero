@@ -5,7 +5,7 @@ import placeRoutes from "../features/places/routes.js";
 import reportRoutes from "../features/reports/routes.js";
 import userRoutes from "../features/users/routes.js";
 
-// Punto central para registrar módulos y prefijos de la API.
+// Express combina el prefijo con la ruta interna. Por ejemplo, /mascotas + /:id.
 const apiRoutes = Router();
 
 apiRoutes.use("/usuarios", userRoutes);

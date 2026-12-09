@@ -83,6 +83,7 @@ router.post("/", autenticacionRequerida, (req, res) => {
     fechaHecho = new Date(cuerpo.fechaHecho).toISOString();
   }
 
+  // Guarda el aviso en SQLite y conserva las coordenadas exactas como datos privados.
   const fila = db
     .prepare(
       `INSERT INTO reportes_animales

@@ -1,6 +1,7 @@
 import { api, clearSession } from "./api.js";
 import { togglePassword } from "./password-fields.js";
 
+// Lee del enlace el token que autoriza el cambio de contraseña.
 const token = new URLSearchParams(location.hash.slice(1)).get("token");
 history.replaceState(null, "", location.pathname);
 

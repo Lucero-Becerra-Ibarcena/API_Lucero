@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
-// Abre SQLite, crea el esquema y ofrece consultas reutilizables para la API.
+// SQLite guarda cuentas, permisos, avisos y servicios en red-mascotas.sqlite por defecto.
 const dataDirectory = resolve(
   process.env.DATA_DIR || fileURLToPath(new URL("../../../data/", import.meta.url)),
 );
@@ -140,7 +140,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS solicitudes_reportes_reporte_idx
     ON solicitudes_reportes(reporte_id, estado);
 
-  -- Lugares de servicio aportados por la comunidad.
+  -- Servicios del mapa con latitud y longitud para ubicar los pines.
   CREATE TABLE IF NOT EXISTS lugares (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     creador_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,

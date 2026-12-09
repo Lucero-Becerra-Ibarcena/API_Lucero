@@ -5,7 +5,7 @@ import { CATEGORIAS, vistaLugar } from "../service.js";
 
 const router = Router();
 
-// Registra un punto de servicio asociado a la cuenta autenticada.
+// POST /lugares guarda un servicio con sus coordenadas y su creador.
 router.post("/", autenticacionRequerida, (req, res) => {
   const cuerpo = req.body ?? {};
   const nombre = typeof cuerpo.nombre === "string" ? cuerpo.nombre.trim() : "";
@@ -53,6 +53,7 @@ router.post("/", autenticacionRequerida, (req, res) => {
     return res
       .status(400)
       .json({ mensaje: "guardia debe ser verdadero o falso." });
+  // Guarda las coordenadas del formulario y el ID de quien agregó el servicio.
   const resultado = db
     .prepare(
       `
@@ -77,13 +78,14 @@ router.post("/", autenticacionRequerida, (req, res) => {
       cuerpo.guardia ? 1 : 0,
       ahora(),
     );
+  // Usa el ID que generó SQLite para devolver el servicio recién creado.
   const lugar = db
     .prepare("SELECT * FROM lugares WHERE id = ?")
     .get(Number(resultado.lastInsertRowid));
   res.status(201).json(vistaLugar(lugar, req.usuario.id));
 });
 
-// Actualiza un punto de servicio creado por la cuenta autenticada.
+// PUT /lugares/:id permite al creador editar los datos y mover el pin.
 router.put("/:id", autenticacionRequerida, (req, res) => {
   const id = Number(req.params.id);
   const lugar = db.prepare("SELECT * FROM lugares WHERE id = ?").get(id);
@@ -164,6 +166,7 @@ router.put("/:id", autenticacionRequerida, (req, res) => {
         mensaje: "Las coordenadas deben incluir latitud y longitud válidas.",
       });
   }
+  // Guarda en la misma fila los campos recibidos y conserva el resto.
   db.prepare(
     `
     UPDATE lugares SET nombre = ?, categoria = ?, descripcion = ?, direccion = ?, localidad = ?, provincia = ?, pais = ?,
@@ -192,7 +195,7 @@ router.put("/:id", autenticacionRequerida, (req, res) => {
   );
 });
 
-// Elimina un punto de servicio creado por la cuenta autenticada.
+// DELETE /lugares/:id permite al creador borrar el servicio del directorio.
 router.delete("/:id", autenticacionRequerida, (req, res) => {
   const id = Number(req.params.id);
   const lugar = db.prepare("SELECT * FROM lugares WHERE id = ?").get(id);

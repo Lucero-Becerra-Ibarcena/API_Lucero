@@ -58,7 +58,7 @@ router.get("/invitaciones", autenticacionRequerida, (req, res) => {
     }),
   );
 });
-// GET /mascotas: búsqueda pública por varias categorías. Solo devuelve perfiles publicados.
+// GET /mascotas busca entre las fichas publicadas.
 router.get("/", (req, res) => {
   const filtros = [];
   for (const [campoOriginal, valor] of Object.entries(req.query)) {
@@ -113,11 +113,12 @@ router.get(
     });
   },
 );
-// Devuelve una ficha pública o completa según la relación de la cuenta con ella.
+// GET /mascotas/:id toma el ID de req.params y busca la ficha guardada.
 router.get("/:id", autenticacionOpcional, (req, res) => {
   const mascota = obtenerDocumento(req.params.id);
   if (!mascota)
     return res.status(404).json({ mensaje: "Mascota no encontrada." });
+  // Un responsable recibe la ficha completa. Los visitantes solo ven los datos públicos.
   if (req.usuario && puedeAdministrarMascota(mascota.id, req.usuario.id))
     return res.json(aPropietario(mascota));
   if (!mascota.publicar)

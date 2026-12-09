@@ -1309,6 +1309,7 @@
                       "    pm.expect(valor).to.exist;",
                       "    pm.expect(String(valor)).to.not.equal(\"\");",
                       "  });",
+                      "  // Guarda el ID devuelto para que Consultar, Editar y Eliminar usen la misma ficha.",
                       "  if (valor != null && String(valor) !== \"\") pm.environment.set(\"idMascota\", String(valor));",
                       "}"
                     ]

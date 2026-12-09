@@ -8,6 +8,7 @@ import savedPlacesRoutes from "./routes/saved-places.js";
 import recoveryRoutes from "./routes/recovery.js";
 
 const router = Router();
+// Reúne las rutas de cuentas, sesiones y datos guardados.
 router.use(authRoutes);
 router.use(recoveryRoutes);
 router.use(favoritesRoutes);

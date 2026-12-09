@@ -37,6 +37,7 @@ export function leerCoordenada(cuerpo, campo) {
   return Number(valor);
 }
 
+// Solo el autor o un responsable de la mascota vinculada puede gestionar el aviso.
 export function puedeGestionar(reporte, usuarioId) {
   return (
     reporte.reportante_id === usuarioId ||

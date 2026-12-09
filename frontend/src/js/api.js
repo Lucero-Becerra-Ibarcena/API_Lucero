@@ -10,7 +10,7 @@ export class ApiError extends Error {
   }
 }
 
-/** Envía una solicitud JSON al backend e incluye el token de sesión disponible. */
+// Centraliza las llamadas a la API y agrega Authorization cuando hay una sesión.
 export async function api(path, options = {}) {
   const headers = new Headers(options.headers || {});
   if (options.body && !headers.has("Content-Type"))
@@ -31,6 +31,7 @@ export async function api(path, options = {}) {
       0,
     );
   }
+  // Lee el JSON y pasa a la interfaz el mensaje y el código si la solicitud falló.
   const data = await response.json().catch(() => ({}));
   if (!response.ok)
     throw new ApiError(

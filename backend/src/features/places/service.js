@@ -14,7 +14,7 @@ export const CATEGORIAS = new Set([
   "otro",
 ]);
 
-// Convierte el registro de base de datos al formato público de la API.
+// Arma el JSON del servicio y agrupa latitud y longitud dentro de ubicacion.
 export function vistaLugar(lugar, usuarioId = null) {
   const lat = lugar.latitud;
   const lng = lugar.longitud;

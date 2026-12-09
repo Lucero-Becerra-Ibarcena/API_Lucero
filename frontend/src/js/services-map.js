@@ -72,6 +72,7 @@ function createMap(container) {
     maxZoom: 19,
   }).setView(defaultCenter, 12);
 
+  // Leaflet carga las imágenes de OpenStreetMap según la zona y el zoom.
   L.tileLayer(tileUrl, {
     attribution: tileAttribution,
     maxZoom: 19,
@@ -265,7 +266,7 @@ function validPoint(lat, lng) {
     && Number.isFinite(lng) && lng >= -180 && lng <= 180;
 }
 
-// Busca solo al enviar el formulario; guarda resultados y limita consultas sucesivas.
+// Nominatim convierte la dirección en latitud y longitud para ubicar el pin en el mapa.
 async function geocodeAddress(query) {
   const cleanedQuery = query.trim().replace(/\s+/g, " ");
   const cacheKey = normalizedQuery(cleanedQuery);
@@ -359,6 +360,7 @@ export function mountServicesDirectoryMap(root, places, savedPlaceIds, viewState
     return;
   }
 
+  // Usa ubicacion.latitud y ubicacion.longitud de cada servicio para ubicar su pin.
   const markers = new Map();
   for (const place of places) {
     const coordinates = locationOf(place);
@@ -369,6 +371,7 @@ export function mountServicesDirectoryMap(root, places, savedPlaceIds, viewState
       title: place.nombre || "Lugar registrado",
       alt: place.nombre || "Lugar de servicio",
     }).addTo(map);
+    // Abre la información del lugar al tocar su pin.
     marker.bindPopup(createPlacePopup(place, coordinates, savedPlaceIds), { maxWidth: 280 });
     markers.set(String(place.id), marker);
   }
@@ -395,6 +398,7 @@ export function mountServicesDirectoryMap(root, places, savedPlaceIds, viewState
       : "No hay lugares con ubicación para mostrar en esta búsqueda.",
   );
 
+  // El marcador de búsqueda sirve para orientarse y queda solo en el mapa.
   const markSearch = (result) => {
     record.searchMarker?.remove();
     record.searchMarker = L.marker([result.lat, result.lng], {
@@ -500,6 +504,7 @@ export function mountServicesDirectoryMap(root, places, savedPlaceIds, viewState
   });
 }
 
+// Permite marcar o arrastrar el pin para elegir la ubicación de un servicio.
 export function mountServiceLocationPicker(root) {
   const L = leaflet();
   const container = root?.querySelector("#place-location-map");
@@ -527,6 +532,7 @@ export function mountServiceLocationPicker(root) {
   else container.hidden = true;
   let locationVersion = 0;
 
+  // Al mover el pin, actualiza las coordenadas que el formulario enviará a POST o PUT.
   const setLocation = (latitude, longitude, message = "Pin colocado. Ya puedes guardar el lugar.") => {
     locationVersion += 1;
     latitudeInput.value = latitude.toFixed(7);

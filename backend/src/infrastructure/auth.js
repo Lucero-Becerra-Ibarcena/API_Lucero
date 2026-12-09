@@ -40,6 +40,7 @@ export function autenticacionRequerida(req, res, next) {
         mensaje: "La sesión no es válida o venció. Inicia sesión nuevamente.",
       });
   }
+  // Deja la cuenta disponible para que la ruta pueda comprobar sus permisos.
   req.usuario = sesion;
   next();
 }
